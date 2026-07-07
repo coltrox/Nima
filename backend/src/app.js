@@ -1,15 +1,25 @@
+// src/app.js
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import authRotas from './rotas/auth.rotas.js';
-import questionarioRotas from './rotas/questionario.rotas.js'; // 1. Importa as novas rotas do questionário
+import questionarioRotas from './rotas/questionario.rotas.js';
+import animalRotas from './rotas/animal.rotas.js';
 
 const app = express();
+
+// Middlewares Globais de Segurança e Parsing
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
 
+// 1. Rotas de Autenticação e Perfil de Usuário
+// Centraliza endpoints como /api/auth/login, /api/auth/register e /api/auth/complete-profile
 app.use('/api/auth', authRotas);
-app.use('/api/auth', questionarioRotas); // 2. Vincula ao mesmo prefixo esperado pelo seu authService.js
+app.use('/api/auth', questionarioRotas);
+
+// 2. Rotas do Ecossistema de Animais e Smart Tags
+// Centraliza endpoints como /api/animais, /api/animais/:id/vacinas, etc.
+app.use('/api', animalRotas);
 
 export default app;

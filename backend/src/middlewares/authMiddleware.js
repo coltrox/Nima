@@ -1,10 +1,9 @@
 import jwt from 'jsonwebtoken';
 
-// Use a mesma chave que está no seu AuthController
 const JWT_SECRET = process.env.JWT_SECRET || 'nima_secret_key_2026';
 
+// Middleware 1: Verifica a validade do Token JWT (RF03)
 export const verificarToken = (req, res, next) => {
-    // Busca o token no cabeçalho Authorization
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1]; // Formato: "Bearer TOKEN"
 
@@ -13,15 +12,27 @@ export const verificarToken = (req, res, next) => {
     }
 
     try {
-        // Verifica se o token é válido e decodifica os dados (id e cargo)
         const decodificado = jwt.verify(token, JWT_SECRET);
         
-        // Salva os dados no objeto da requisição para os controladores usarem
+        // Injeta os dados mapeados do payload do token
         req.userId = decodificado.id; 
         req.userCargo = decodificado.cargo; 
 
-        next(); // Autoriza a continuação para a rota
+        next(); 
     } catch (error) {
         return res.status(403).json({ message: "Token inválido ou expirado." });
     }
+};
+
+// Middleware 2: Restringe o acesso com base nos privilégios de cargo (RF16)
+export const verificarCargo = (cargosPermitidos) => {
+    return (req, res, next) => {
+        // Valida se o verificarToken rodou antes e se o cargo atual está na lista permitida
+        if (!req.userCargo || !cargosPermitidos.includes(req.userCargo)) {
+            return res.status(403).json({ 
+                message: "Acesso negado. Seu perfil não possui permissão para acessar este recurso." 
+            });
+        }
+        next();
+    };
 };
