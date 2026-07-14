@@ -1,44 +1,82 @@
-import bcrypt from 'bcrypt';
-import Usuario from './src/modelos/Usuario.js'; // Caminho apontando corretamente para dentro de src/
+import 'dotenv/config';
+import supabaseAdmin from './src/config/supabaseClient.js';
+
+// Contas de demonstração do ecossistema (útil para a apresentação do TCC).
+// Rode manualmente com: npm run seed
+const CONTAS_PADRAO = [
+  { nome: 'Desenvolvedor Nima', email: 'dev-nima@gmail.org', cpf: '00000000001', senha: 'Nima123*', cargo: 'desenvolvedor', telefone: '19999990001' },
+  { nome: 'ONG Patinhas Felizes', email: 'contato@gmail.org', cpf: '00000000002', senha: 'Nima123*', cargo: 'ong', telefone: '19999990002', cnpj: '00000000000100' }
+];
+
+// Procura um usuário do Auth pelo e-mail (listUsers é paginado).
+async function acharUsuarioPorEmail(email) {
+  const perPage = 200;
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const encontrado = data.users.find((u) => u.email === email);
+    if (encontrado) return encontrado;
+    if (data.users.length < perPage) break;
+  }
+  return null;
+}
 
 export const executarSeed = async () => {
-  console.log('[SEED] Iniciando homologação de contas padrão no ecossistema...');
+  console.log('[SEED] Homologando contas padrão do ecossistema...');
 
-  try {
-    const saltRounds = 10;
-    const senhaCriptografada = await bcrypt.hash('Nima123*', saltRounds);
+  for (const conta of CONTAS_PADRAO) {
+    try {
+      let userId;
 
-    const entidadesPadrao = [
-      {
-        nome: 'Desenvolvedor Nima',
-        email: 'dev-nima@gmail.org',
-        cpf: '00000000001',
-        senha: senhaCriptografada,
-        cargo: 'desenvolvedor'
-      },
-      {
-        nome: 'ONG Patinhas Felizes',
-        email: 'contato@gmail.org',
-        cpf: '00000000002',
-        senha: senhaCriptografada,
-        cargo: 'ong'
-      }
-    ];
-
-    for (const entidade of entidadesPadrao) {
-      const usuarioExiste = await Usuario.findOne({
-        where: { email: entidade.email }
+      const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+        email: conta.email,
+        password: conta.senha,
+        email_confirm: true,
+        user_metadata: { nome: conta.nome, cargo: conta.cargo }
       });
 
-      if (!usuarioExiste) {
-        await Usuario.create(entidade);
-        console.log(`✅ [SEED] Usuário criado: [${entidade.cargo.toUpperCase()}] ${entidade.email}`);
+      if (authError) {
+        // Se o usuário do Auth já existe, recupera o id para (re)criar o profile
+        if (/already been registered|already registered/i.test(authError.message)) {
+          const existente = await acharUsuarioPorEmail(conta.email);
+          if (!existente) throw authError;
+          userId = existente.id;
+          console.log(`ℹ️ [SEED] Auth já existia: ${conta.email}`);
+        } else {
+          throw authError;
+        }
       } else {
-        console.log(`ℹ️ [SEED] Usuário já existente: [${entidade.cargo.toUpperCase()}] ${entidade.email}`);
+        userId = authData.user.id;
+        console.log(`✅ [SEED] Auth criado: ${conta.email}`);
       }
+
+      // Garante o profile de forma idempotente (repara usuários que ficaram sem profile)
+      const { error: profileError } = await supabaseAdmin
+        .from('profiles')
+        .upsert({
+          id: userId,
+          nome: conta.nome,
+          email: conta.email,
+          cpf: conta.cpf,
+          cargo: conta.cargo,
+          telefone: conta.telefone ?? null,
+          cnpj: conta.cnpj ?? null
+        }, { onConflict: 'id' });
+
+      if (profileError) throw profileError;
+
+      console.log(`✅ [SEED] Profile OK: [${conta.cargo.toUpperCase()}] ${conta.email}`);
+    } catch (error) {
+      console.error(`❌ [SEED] Erro ao processar ${conta.email}:`, error.message);
     }
-    console.log('✅ [SEED] Processo de semente concluído com sucesso!');
-  } catch (error) {
-    console.error('❌ [SEED] Erro ao injetar dados padrão:', error);
   }
+
+  console.log('✅ [SEED] Processo concluído.');
 };
+
+// Permite executar diretamente: `node seed.js` ou `npm run seed`
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('seed.js')) {
+  executarSeed()
+    .then(() => process.exit(0))
+    .catch((error) => { console.error(error); process.exit(1); });
+}

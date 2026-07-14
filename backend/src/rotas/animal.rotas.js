@@ -1,12 +1,20 @@
 import { Router } from 'express';
 import { AnimalController } from '../controladores/AnimalController.js';
-import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js'; // Importação nomeada corrigida
+import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
-// Exemplos de aplicação direta com o seu req.userCargo mapeado:
-router.post('/animais', verificarToken, verificarCargo(['ong', 'admin']), AnimalController.cadastrar);
+// Feed recomendado do tutor (precisa vir antes de '/animais/:id' para não colidir) — RF06
+router.get('/animais/recomendados', verificarToken, AnimalController.recomendados);
+
+// Listagem geral e ficha pública/detalhe
 router.get('/animais', verificarToken, AnimalController.listarTodos);
-router.put('/animais/:id/vacinas', verificarToken, verificarCargo(['ong', 'admin']), AnimalController.atualizarProntuarioVacinas);
+router.get('/animais/:id', verificarToken, AnimalController.buscarPorId);
+
+// Cadastro e manutenção (restrito a ONG/admin) — RF11, RF12, RF13, RF10/RF15
+router.post('/animais', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.cadastrar);
+router.put('/animais/:id/vacinas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarProntuarioVacinas);
+router.put('/animais/:id/smart-tag', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.vincularSmartTag);
+router.put('/animais/:id/status', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarStatus);
 
 export default router;

@@ -10,6 +10,7 @@ logs/
 *.log
 
 # Variáveis de ambiente (Segurança: contém senhas e chaves)
+.env
 .env.local
 .env.development.local
 

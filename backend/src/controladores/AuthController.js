@@ -1,41 +1,74 @@
-import Tutor from '../modelos/Usuario.js';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { Op } from 'sequelize';
+import supabaseAdmin, { criarClientAuth } from '../config/supabaseClient.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'nima_secret_key_2026';
+const CARGOS_VALIDOS = ['usuario', 'ong', 'desenvolvedor'];
 
 export const AuthController = {
     register: async (req, res) => {
         try {
             // Mapeia de acordo com os parâmetros enviados pelo aplicativo mobile
-            const { nome, email, cpf, password, cargo } = req.body;
-            console.log(`[BACKEND] Tentativa de registro: ${email} como ${cargo || 'tutor'}`);
+            const { nome, email, cpf, password, cargo, telefone, cnpj, endereco, latitude, longitude } = req.body;
+            console.log(`[BACKEND] Tentativa de registro: ${email} como ${cargo || 'usuario'}`);
 
-            // Verifica duplicidade de e-mail
-            const existeEmail = await Tutor.findOne({ where: { email } });
-            if (existeEmail) return res.status(400).json({ message: "E-mail já cadastrado" });
-
-            // Verifica duplicidade de CPF antes de tentar a inserção
-            if (cpf) {
-                const existeCpf = await Tutor.findOne({ where: { cpf } });
-                if (existeCpf) return res.status(400).json({ message: "CPF já cadastrado no sistema" });
+            if (!nome || !email || !cpf || !password) {
+                return res.status(400).json({ message: "Campos obrigatórios ausentes." });
             }
 
-            const hashedPassword = await bcrypt.hash(password, 10);
-            
-            const novoUsuario = await Tutor.create({
-                nome,
+            // Verifica duplicidade de CPF antes de criar o usuário no Supabase Auth
+            const { data: cpfExistente, error: erroCpf } = await supabaseAdmin
+                .from('profiles')
+                .select('id')
+                .eq('cpf', cpf)
+                .maybeSingle();
+
+            if (erroCpf) throw erroCpf;
+            if (cpfExistente) return res.status(400).json({ message: "CPF já cadastrado no sistema" });
+
+            const cargoFinal = CARGOS_VALIDOS.includes(cargo) ? cargo : 'usuario';
+
+            const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
                 email,
-                cpf,
-                senha: hashedPassword,
-                cargo: cargo || 'tutor' 
+                password,
+                email_confirm: true,
+                user_metadata: { nome, cargo: cargoFinal }
             });
 
-            res.status(201).json({ 
-                message: "Conta criada com sucesso!", 
-                id: novoUsuario.id,
-                cargo: novoUsuario.cargo 
+            if (authError) {
+                if (/already been registered|already registered/i.test(authError.message)) {
+                    return res.status(400).json({ message: "E-mail já cadastrado" });
+                }
+                throw authError;
+            }
+
+            const novoUsuarioId = authData.user.id;
+
+            const { error: profileError } = await supabaseAdmin
+                .from('profiles')
+                .insert({
+                    id: novoUsuarioId,
+                    nome,
+                    email,
+                    cpf,
+                    cargo: cargoFinal,
+                    telefone: telefone ?? null,
+                    cnpj: cnpj ?? null,
+                    endereco: endereco ?? null,
+                    latitude: latitude ?? null,
+                    longitude: longitude ?? null
+                });
+
+            if (profileError) {
+                // Evita usuário órfão no Auth caso a criação do perfil falhe (ex.: CPF duplicado em corrida)
+                await supabaseAdmin.auth.admin.deleteUser(novoUsuarioId);
+                if (profileError.code === '23505') {
+                    return res.status(400).json({ message: "CPF já cadastrado no sistema" });
+                }
+                throw profileError;
+            }
+
+            res.status(201).json({
+                message: "Conta criada com sucesso!",
+                id: novoUsuarioId,
+                cargo: cargoFinal
             });
         } catch (error) {
             console.error("ERRO NO REGISTRO:", error);
@@ -46,30 +79,31 @@ export const AuthController = {
     login: async (req, res) => {
         try {
             const { email, password } = req.body;
-            
-            // Permite login por email ou buscando pelo nome exato informado
-            const tutor = await Tutor.findOne({ 
-                where: { [Op.or]: [{ email: email }, { nome: email }] } 
-            });
 
-            if (!tutor || !(await bcrypt.compare(password, tutor.senha))) {
+            // Cliente descartável só para verificar a senha, sem contaminar o supabaseAdmin
+            const authClient = criarClientAuth();
+            const { data, error } = await authClient.auth.signInWithPassword({ email, password });
+
+            if (error || !data.session) {
                 return res.status(401).json({ message: "Credenciais inválidas" });
             }
 
-            const token = jwt.sign(
-                { id: tutor.id, cargo: tutor.cargo },
-                JWT_SECRET,
-                { expiresIn: '7d' }
-            );
+            const { data: profile, error: profileError } = await supabaseAdmin
+                .from('profiles')
+                .select('nome, cpf, cargo')
+                .eq('id', data.user.id)
+                .single();
 
-            res.json({ 
-                token, 
-                user: { 
-                    id: tutor.id, 
-                    nome: tutor.nome, 
-                    email: tutor.email,
-                    cargo: tutor.cargo 
-                } 
+            if (profileError) throw profileError;
+
+            res.json({
+                token: data.session.access_token,
+                user: {
+                    id: data.user.id,
+                    nome: profile.nome,
+                    email: data.user.email,
+                    cargo: profile.cargo
+                }
             });
         } catch (error) {
             console.error("ERRO NO LOGIN:", error);
@@ -79,29 +113,52 @@ export const AuthController = {
 
     getProfile: async (req, res) => {
         try {
-            const tutor = await Tutor.findByPk(req.userId, {
-                attributes: ['id', 'nome', 'email', 'cargo', 'cpf']
-            });
-            if (!tutor) return res.status(404).json({ message: "Usuário não encontrado" });
-            res.json(tutor);
+            const { data: profile, error } = await supabaseAdmin
+                .from('profiles')
+                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude')
+                .eq('id', req.userId)
+                .single();
+
+            if (error || !profile) return res.status(404).json({ message: "Usuário não encontrado" });
+
+            res.json(profile);
         } catch (error) {
             res.status(500).json({ message: "Erro ao buscar perfil" });
         }
     },
 
+    // Fluxo de recuperação de senha com código próprio de 6 dígitos.
+    // A senha continua sob a guarda do Supabase Auth — a troca final é via admin.updateUserById.
     forgotPassword: async (req, res) => {
         try {
             const { email } = req.body;
-            const tutor = await Tutor.findOne({ where: { email } });
-            if (!tutor) return res.status(404).json({ message: "E-mail não encontrado" });
+            if (!email) return res.status(400).json({ message: "E-mail é obrigatório." });
 
-            const code = Math.floor(100000 + Math.random() * 900000).toString();
-            const expiracao = new Date(Date.now() + 15 * 60000);
+            const { data: profile, error } = await supabaseAdmin
+                .from('profiles')
+                .select('id')
+                .eq('email', email)
+                .maybeSingle();
+            if (error) throw error;
 
-            await tutor.update({ reset_token: code, reset_token_expira: expiracao });
-            console.log(`🔑 Código para ${email}: ${code}`);
-            res.json({ message: "Código enviado!" });
+            // Só gera código se o e-mail existir, mas responde sempre igual (LGPD/RNF04)
+            if (profile) {
+                const code = Math.floor(100000 + Math.random() * 900000).toString();
+                const expira = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+                const { error: updateError } = await supabaseAdmin
+                    .from('profiles')
+                    .update({ reset_code: code, reset_code_expira: expira })
+                    .eq('id', profile.id);
+                if (updateError) throw updateError;
+
+                // DEV: imprime o código no terminal. Em produção, troque por envio de e-mail (SMTP/n8n).
+                console.log(`🔑 [RESET] Código para ${email}: ${code} (válido por 15 min)`);
+            }
+
+            res.json({ message: "Se o e-mail existir, um código de verificação foi enviado." });
         } catch (error) {
+            console.error("ERRO NO FORGOT-PASSWORD:", error);
             res.status(500).json({ error: "Erro ao gerar código" });
         }
     },
@@ -109,10 +166,20 @@ export const AuthController = {
     verifyCode: async (req, res) => {
         try {
             const { email, code } = req.body;
-            const tutor = await Tutor.findOne({ where: { email, reset_token: code } });
-            if (!tutor || tutor.reset_token_expira < new Date()) {
+            if (!email || !code) {
                 return res.status(400).json({ message: "Código inválido ou expirado" });
             }
+
+            const { data: profile } = await supabaseAdmin
+                .from('profiles')
+                .select('reset_code, reset_code_expira')
+                .eq('email', email)
+                .maybeSingle();
+
+            if (!codigoValido(profile, code)) {
+                return res.status(400).json({ message: "Código inválido ou expirado" });
+            }
+
             res.json({ message: "Código válido" });
         } catch (error) {
             res.status(500).json({ error: "Erro na verificação" });
@@ -122,27 +189,41 @@ export const AuthController = {
     resetPassword: async (req, res) => {
         try {
             const { email, code, password } = req.body;
-            const tutor = await Tutor.findOne({ where: { email, reset_token: code } });
+            if (!email || !code || !password) {
+                return res.status(400).json({ message: "E-mail, código e nova senha são obrigatórios." });
+            }
 
-            if (!tutor || tutor.reset_token_expira < new Date()) {
+            const { data: profile } = await supabaseAdmin
+                .from('profiles')
+                .select('id, reset_code, reset_code_expira')
+                .eq('email', email)
+                .maybeSingle();
+
+            if (!codigoValido(profile, code)) {
                 return res.status(400).json({ message: "Código inválido ou expirado." });
             }
 
-            const isSamePassword = await bcrypt.compare(password, tutor.senha);
-            if (isSamePassword) {
-                return res.status(400).json({ message: "A nova senha não pode ser igual à senha atual." });
-            }
+            // A senha é atualizada no Supabase Auth (mantém o hash bcrypt como fonte única)
+            const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(profile.id, { password });
+            if (updateError) throw updateError;
 
-            const hashedPassword = await bcrypt.hash(password, 10);
-            await tutor.update({
-                senha: hashedPassword,
-                reset_token: null,
-                reset_token_expira: null
-            });
+            // Invalida o código após o uso
+            await supabaseAdmin
+                .from('profiles')
+                .update({ reset_code: null, reset_code_expira: null })
+                .eq('id', profile.id);
 
-            return res.json({ message: "Senha redefinida com sucesso!" });
+            res.json({ message: "Senha redefinida com sucesso!" });
         } catch (error) {
+            console.error("ERRO NO RESET-PASSWORD:", error);
             res.status(500).json({ error: "Erro ao resetar senha" });
         }
     }
 };
+
+// Valida o código de recuperação: existe, confere e não expirou
+function codigoValido(profile, code) {
+    if (!profile || !profile.reset_code || !profile.reset_code_expira) return false;
+    if (profile.reset_code !== String(code)) return false;
+    return new Date(profile.reset_code_expira) >= new Date();
+}
