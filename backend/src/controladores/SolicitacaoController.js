@@ -1,0 +1,149 @@
+// Solicitações de adoção (RF07/RF08/RF10)
+import supabaseAdmin from '../config/supabaseClient.js';
+
+export const SolicitacaoController = {
+    // RF07: tutor solicita adoção — o dossiê (questionário + parecer da IA) é anexado via tutor_id
+    async criar(req, res) {
+        try {
+            const tutorId = req.userId;
+            const { animal_id, mensagem } = req.body;
+            if (!animal_id) return res.status(400).json({ error: 'animal_id é obrigatório.' });
+
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, status_posse').eq('id', animal_id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
+            if (animal.status_posse === 'Adotado') {
+                return res.status(400).json({ error: 'Este animal já foi adotado.' });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('solicitacoes_adocao')
+                .insert({ tutor_id: tutorId, animal_id, mensagem: mensagem ?? null })
+                .select()
+                .single();
+
+            if (error) {
+                if (error.code === '23505') {
+                    return res.status(400).json({ error: 'Você já solicitou a adoção deste animal.' });
+                }
+                throw error;
+            }
+
+            return res.status(201).json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao criar solicitação.', details: error.message });
+        }
+    },
+
+    // Tutor consulta as próprias solicitações e o status de cada uma
+    async listarMinhas(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('solicitacoes_adocao')
+                .select('*, animal:animais(id, nome, especie, raca, porte, idade, status_posse, fotos)')
+                .eq('tutor_id', req.userId)
+                .order('created_at', { ascending: false });
+
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar solicitações.', details: error.message });
+        }
+    },
+
+    // RF07/RF08/RF09: ONG vê as solicitações dos SEUS animais, com dossiê + parecer da IA do candidato
+    async listarDaOng(req, res) {
+        try {
+            const ongId = req.userId;
+
+            const { data: meusAnimais, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, nome, especie, raca, porte, idade, status_posse').eq('ong_id', ongId);
+            if (aErr) throw aErr;
+
+            const idsAnimais = meusAnimais.map((a) => a.id);
+            if (idsAnimais.length === 0) return res.json([]);
+
+            const { data: sols, error: sErr } = await supabaseAdmin
+                .from('solicitacoes_adocao')
+                .select('*')
+                .in('animal_id', idsAnimais)
+                .order('created_at', { ascending: false });
+            if (sErr) throw sErr;
+            if (sols.length === 0) return res.json([]);
+
+            const tutorIds = [...new Set(sols.map((s) => s.tutor_id))];
+
+            const { data: perfis } = await supabaseAdmin
+                .from('profiles').select('id, nome, email, telefone').in('id', tutorIds);
+            const { data: quests } = await supabaseAdmin
+                .from('questionarios').select('*').in('tutor_id', tutorIds);
+
+            const perfilPorId = Object.fromEntries((perfis || []).map((p) => [p.id, p]));
+            const questPorTutor = Object.fromEntries((quests || []).map((q) => [q.tutor_id, q]));
+            const animalPorId = Object.fromEntries(meusAnimais.map((a) => [a.id, a]));
+
+            const resultado = sols.map((s) => {
+                const q = questPorTutor[s.tutor_id];
+                return {
+                    ...s,
+                    animal: animalPorId[s.animal_id] || null,
+                    candidato: perfilPorId[s.tutor_id] || null,
+                    // Dossiê do candidato (RF07) + parecer semântico da IA (RF09)
+                    dossie: q
+                        ? { status_analise: q.status_analise, score_ia: q.score_ia, relatorio_ia: q.relatorio_ia, respostas: q }
+                        : null
+                };
+            });
+
+            return res.json(resultado);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar solicitações da ONG.', details: error.message });
+        }
+    },
+
+    // RF10: ONG aprova/recusa. Ao aprovar, o animal vira "Adotado" e as demais pendentes são recusadas.
+    async decidir(req, res) {
+        try {
+            const ongId = req.userId;
+            const { id } = req.params;
+            const { status } = req.body;
+
+            if (!['aprovada', 'recusada'].includes(status)) {
+                return res.status(400).json({ error: "status deve ser 'aprovada' ou 'recusada'." });
+            }
+
+            const { data: sol, error: sErr } = await supabaseAdmin
+                .from('solicitacoes_adocao').select('*').eq('id', id).maybeSingle();
+            if (sErr) throw sErr;
+            if (!sol) return res.status(404).json({ error: 'Solicitação não encontrada.' });
+
+            // Garante que o animal pertence à ONG logada
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, ong_id').eq('id', sol.animal_id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal || animal.ong_id !== ongId) {
+                return res.status(403).json({ error: 'Esta solicitação não pertence à sua ONG.' });
+            }
+
+            const { data: atualizada, error: uErr } = await supabaseAdmin
+                .from('solicitacoes_adocao').update({ status }).eq('id', id).select().single();
+            if (uErr) throw uErr;
+
+            if (status === 'aprovada') {
+                await supabaseAdmin.from('animais').update({ status_posse: 'Adotado' }).eq('id', sol.animal_id);
+                // Recusa automaticamente as outras solicitações pendentes do mesmo animal
+                await supabaseAdmin
+                    .from('solicitacoes_adocao')
+                    .update({ status: 'recusada' })
+                    .eq('animal_id', sol.animal_id)
+                    .eq('status', 'pendente')
+                    .neq('id', id);
+            }
+
+            return res.json({ message: `Solicitação ${status}.`, solicitacao: atualizada });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao decidir solicitação.', details: error.message });
+        }
+    }
+};

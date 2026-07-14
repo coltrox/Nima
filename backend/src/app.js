@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import authRotas from './rotas/auth.rotas.js';
 import questionarioRotas from './rotas/questionario.rotas.js';
 import animalRotas from './rotas/animal.rotas.js';
+import solicitacaoRotas from './rotas/solicitacao.rotas.js';
 
 const app = express();
 
@@ -24,5 +25,8 @@ app.use('/api/auth', questionarioRotas);
 // 2. Rotas do Ecossistema de Animais e Smart Tags
 // Centraliza endpoints como /api/animais, /api/animais/:id/vacinas, etc.
 app.use('/api', animalRotas);
+
+// 3. Solicitações de adoção (tutor solicita; ONG faz a triagem com dossiê + IA)
+app.use('/api', solicitacaoRotas);
 
 export default app;
