@@ -16,6 +16,7 @@ router.post('/login', AuthController.login);
  * É essencial usar o 'verificarToken' para garantir que req.userId seja preenchido.
  */
 router.get('/profile', verificarToken, AuthController.getProfile);
+router.put('/profile', verificarToken, AuthController.updateProfile);
 
 // Fluxo de Recuperação de Senha
 router.post('/forgot-password', AuthController.forgotPassword);

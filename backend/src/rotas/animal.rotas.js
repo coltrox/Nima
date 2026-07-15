@@ -7,6 +7,9 @@ const router = Router();
 // Feed recomendado do tutor (precisa vir antes de '/animais/:id' para não colidir) — RF06
 router.get('/animais/recomendados', verificarToken, AnimalController.recomendados);
 
+// Mural de desaparecidos (antes de '/animais/:id') — RF15
+router.get('/animais/desaparecidos', verificarToken, AnimalController.desaparecidos);
+
 // Listagem geral e ficha pública/detalhe
 router.get('/animais', verificarToken, AnimalController.listarTodos);
 router.get('/animais/:id', verificarToken, AnimalController.buscarPorId);

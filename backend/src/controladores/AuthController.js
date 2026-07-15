@@ -6,7 +6,7 @@ export const AuthController = {
     register: async (req, res) => {
         try {
             // Mapeia de acordo com os parâmetros enviados pelo aplicativo mobile
-            const { nome, email, cpf, password, cargo, telefone, cnpj, endereco, latitude, longitude } = req.body;
+            const { nome, email, cpf, password, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram } = req.body;
             console.log(`[BACKEND] Tentativa de registro: ${email} como ${cargo || 'usuario'}`);
 
             if (!nome || !email || !cpf || !password) {
@@ -53,7 +53,10 @@ export const AuthController = {
                     cnpj: cnpj ?? null,
                     endereco: endereco ?? null,
                     latitude: latitude ?? null,
-                    longitude: longitude ?? null
+                    longitude: longitude ?? null,
+                    pix_key: pix_key ?? null,
+                    whatsapp: whatsapp ?? null,
+                    instagram: instagram ?? null
                 });
 
             if (profileError) {
@@ -115,7 +118,7 @@ export const AuthController = {
         try {
             const { data: profile, error } = await supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude')
+                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram')
                 .eq('id', req.userId)
                 .single();
 
@@ -124,6 +127,32 @@ export const AuthController = {
             res.json(profile);
         } catch (error) {
             res.status(500).json({ message: "Erro ao buscar perfil" });
+        }
+    },
+
+    // Atualiza dados do próprio perfil (ONG configura PIX/geo/links aqui). Não altera email/cpf/cargo.
+    updateProfile: async (req, res) => {
+        try {
+            const permitidos = ['nome', 'telefone', 'cnpj', 'endereco', 'latitude', 'longitude', 'pix_key', 'whatsapp', 'instagram'];
+            const patch = {};
+            for (const campo of permitidos) {
+                if (campo in req.body) patch[campo] = req.body[campo];
+            }
+            if (Object.keys(patch).length === 0) {
+                return res.status(400).json({ message: "Nenhum campo válido para atualizar." });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('profiles')
+                .update(patch)
+                .eq('id', req.userId)
+                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram')
+                .single();
+
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao atualizar perfil", error: error.message });
         }
     },
 

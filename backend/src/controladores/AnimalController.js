@@ -75,6 +75,18 @@ export const AnimalController = {
         }
     },
 
+    // RF15: mural colaborativo de animais desaparecidos
+    async desaparecidos(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('animais').select('*').eq('status_posse', 'Desaparecido');
+            if (error) throw error;
+            return res.status(200).json(data.map(mapAnimal));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao buscar desaparecidos.', details: error.message });
+        }
+    },
+
     // Buscar detalhes de um animal específico (Ficha pública / Consulta)
     async buscarPorId(req, res) {
         try {
