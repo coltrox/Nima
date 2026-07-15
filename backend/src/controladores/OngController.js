@@ -1,6 +1,5 @@
-// ONGs: mapa (RF20), PIX (RF21) e links externos (RF23)
+// ONGs: mapa (RF20) e links externos (RF23). Doações via PIX ficam nas vaquinhas.
 import supabaseAdmin from '../config/supabaseClient.js';
-import { gerarPixCopiaECola } from '../servicos/pixService.js';
 
 // Distância aproximada em km entre dois pontos (Haversine)
 const haversine = (lat1, lon1, lat2, lon2) => {
@@ -20,7 +19,7 @@ export const OngController = {
         try {
             const { data, error } = await supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, telefone, cnpj, endereco, latitude, longitude, whatsapp, instagram, pix_key')
+                .select('id, nome, email, telefone, cnpj, endereco, latitude, longitude, whatsapp, instagram')
                 .eq('cargo', 'ong');
             if (error) throw error;
 
@@ -41,27 +40,6 @@ export const OngController = {
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao listar ONGs.', details: error.message });
-        }
-    },
-
-    // RF21: gera o PIX copia-e-cola da ONG (o front renderiza o QR a partir da string)
-    async pix(req, res) {
-        try {
-            const { id } = req.params;
-            const { valor } = req.query;
-
-            const { data: ong, error } = await supabaseAdmin
-                .from('profiles').select('nome, pix_key, endereco').eq('id', id).eq('cargo', 'ong').maybeSingle();
-            if (error) throw error;
-            if (!ong) return res.status(404).json({ error: 'ONG não encontrada.' });
-            if (!ong.pix_key) return res.status(400).json({ error: 'Esta ONG ainda não cadastrou uma chave PIX.' });
-
-            const copiaECola = gerarPixCopiaECola({
-                chave: ong.pix_key, nome: ong.nome, cidade: ong.endereco || 'BRASIL', valor
-            });
-            return res.json({ chave: ong.pix_key, nome: ong.nome, valor: valor ?? null, copiaECola });
-        } catch (error) {
-            return res.status(500).json({ error: 'Erro ao gerar PIX.', details: error.message });
         }
     }
 };

@@ -9,6 +9,7 @@ import solicitacaoRotas from './rotas/solicitacao.rotas.js';
 import tagRotas from './rotas/tag.rotas.js';
 import ongRotas from './rotas/ong.rotas.js';
 import voluntariadoRotas from './rotas/voluntariado.rotas.js';
+import vaquinhaRotas from './rotas/vaquinha.rotas.js';
 
 const app = express();
 
@@ -36,5 +37,6 @@ app.use('/api', solicitacaoRotas);
 app.use('/api', tagRotas);
 app.use('/api', ongRotas);
 app.use('/api', voluntariadoRotas);
+app.use('/api', vaquinhaRotas);
 
 export default app;
