@@ -16,10 +16,11 @@ export const verificarToken = async (req, res, next) => {
             return res.status(403).json({ message: "Token inválido ou expirado." });
         }
 
-        // Busca o cargo direto do banco (não do token) para refletir mudanças de permissão em tempo real (RF16)
+        // Busca cargo e status direto do banco (não do token) para refletir mudanças
+        // de permissão/homologação em tempo real (RF16).
         const { data: profile, error: profileError } = await supabaseAdmin
             .from('profiles')
-            .select('cargo')
+            .select('cargo, homologacao_status')
             .eq('id', data.user.id)
             .single();
 
@@ -29,6 +30,7 @@ export const verificarToken = async (req, res, next) => {
 
         req.userId = data.user.id;
         req.userCargo = profile.cargo;
+        req.userStatus = profile.homologacao_status;
 
         next();
     } catch (error) {
@@ -47,4 +49,15 @@ export const verificarCargo = (cargosPermitidos) => {
         }
         next();
     };
+};
+
+// Middleware 3 (defense-in-depth): rotas exclusivas de ONG exigem homologação aprovada.
+// Mesmo com um token válido, uma ONG pendente/rejeitada é barrada aqui.
+export const verificarOngAprovada = (req, res, next) => {
+    if (req.userCargo === 'ong' && req.userStatus !== 'aprovada') {
+        return res.status(403).json({
+            message: "Sua ONG ainda não foi homologada."
+        });
+    }
+    next();
 };

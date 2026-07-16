@@ -10,24 +10,28 @@ import tagRotas from './rotas/tag.rotas.js';
 import ongRotas from './rotas/ong.rotas.js';
 import voluntariadoRotas from './rotas/voluntariado.rotas.js';
 import vaquinhaRotas from './rotas/vaquinha.rotas.js';
+import devRotas from './rotas/dev.rotas.js';
 
 const app = express();
 
 // Middlewares Globais de Segurança e Parsing
 app.use(helmet());
-app.use(cors());
+
+// CORS: em produção defina CORS_ORIGIN (lista separada por vírgula) para restringir
+// ao domínio do painel. Sem a env, reflete a origem (aberto) para facilitar o dev.
+const origensPermitidas = process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()).filter(Boolean);
+app.use(cors({ origin: origensPermitidas && origensPermitidas.length ? origensPermitidas : true }));
+
 app.use(express.json());
 
 // Health check — usado pelo Render para verificar se o serviço está no ar
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok', service: 'nima-backend' }));
 
-// 1. Rotas de Autenticação e Perfil de Usuário
-// Centraliza endpoints como /api/auth/login, /api/auth/register e /api/auth/complete-profile
+// 1. Autenticação e Perfil (login, register, register-ong, complete-profile)
 app.use('/api/auth', authRotas);
 app.use('/api/auth', questionarioRotas);
 
-// 2. Rotas do Ecossistema de Animais e Smart Tags
-// Centraliza endpoints como /api/animais, /api/animais/:id/vacinas, etc.
+// 2. Ecossistema de Animais e Smart Tags
 app.use('/api', animalRotas);
 
 // 3. Solicitações de adoção (tutor solicita; ONG faz a triagem com dossiê + IA)
@@ -38,5 +42,8 @@ app.use('/api', tagRotas);
 app.use('/api', ongRotas);
 app.use('/api', voluntariadoRotas);
 app.use('/api', vaquinhaRotas);
+
+// 5. Painel do desenvolvedor: homologação e gestão de ONGs (/api/dev/*)
+app.use('/api', devRotas);
 
 export default app;

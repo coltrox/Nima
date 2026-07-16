@@ -23,7 +23,10 @@ export const AuthController = {
             if (erroCpf) throw erroCpf;
             if (cpfExistente) return res.status(400).json({ message: "CPF já cadastrado no sistema" });
 
-            const cargoFinal = CARGOS_VALIDOS.includes(cargo) ? cargo : 'usuario';
+            // Registro público cria SOMENTE 'usuario'. ONG entra por /register-ong (fica
+            // pendente até o dev homologar); desenvolvedor é provisionado via seed.
+            // Fecha o buraco de auto-promoção de cargo pelo corpo da requisição.
+            const cargoFinal = 'usuario';
 
             const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
                 email,
@@ -79,6 +82,86 @@ export const AuthController = {
         }
     },
 
+    // Cadastro self-service de ONG. Cria a conta já, mas em 'pendente': a ONG só consegue
+    // logar depois que o desenvolvedor homologar. Aceita CNPJ ou CPF como identificação.
+    registerOng: async (req, res) => {
+        try {
+            const {
+                nome, email, password, documento,
+                telefone, whatsapp, instagram, endereco, descricao,
+                latitude, longitude
+            } = req.body;
+
+            if (!nome || !email || !password || !documento) {
+                return res.status(400).json({ message: "Nome, e-mail, senha e documento (CNPJ ou CPF) são obrigatórios." });
+            }
+            if (String(password).length < 6) {
+                return res.status(400).json({ message: "A senha deve ter ao menos 6 caracteres." });
+            }
+
+            // CNPJ (14 dígitos) ou CPF (11). Cada um vai para a sua coluna.
+            const doc = String(documento).replace(/\D/g, '');
+            let cpf = null;
+            let cnpj = null;
+            if (doc.length === 11) cpf = doc;
+            else if (doc.length === 14) cnpj = doc;
+            else return res.status(400).json({ message: "Documento inválido: informe um CNPJ (14 dígitos) ou CPF (11 dígitos)." });
+
+            // Conta no Supabase Auth (senha sob guarda do Auth/bcrypt).
+            const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+                email,
+                password,
+                email_confirm: true,
+                user_metadata: { nome, cargo: 'ong' }
+            });
+
+            if (authError) {
+                if (/already been registered|already registered/i.test(authError.message)) {
+                    return res.status(400).json({ message: "E-mail já cadastrado" });
+                }
+                throw authError;
+            }
+
+            const novoId = authData.user.id;
+
+            const { error: profileError } = await supabaseAdmin
+                .from('profiles')
+                .insert({
+                    id: novoId,
+                    nome,
+                    email,
+                    cpf,
+                    cnpj,
+                    cargo: 'ong',
+                    homologacao_status: 'pendente',
+                    telefone: telefone ?? null,
+                    whatsapp: whatsapp ?? null,
+                    instagram: instagram ?? null,
+                    endereco: endereco ?? null,
+                    descricao: descricao ?? null,
+                    latitude: latitude ?? null,
+                    longitude: longitude ?? null
+                });
+
+            if (profileError) {
+                // Não deixa usuário órfão no Auth se o perfil falhar.
+                await supabaseAdmin.auth.admin.deleteUser(novoId);
+                if (profileError.code === '23505') {
+                    return res.status(400).json({ message: "CNPJ, CPF ou e-mail já cadastrado no sistema." });
+                }
+                throw profileError;
+            }
+
+            // Resposta genérica (não vaza dados). A ONG só entra após homologação.
+            return res.status(201).json({
+                message: "Cadastro enviado! Sua ONG passará por análise e você poderá acessar após a aprovação."
+            });
+        } catch (error) {
+            console.error("ERRO NO REGISTER-ONG:", error);
+            return res.status(500).json({ message: "Erro interno ao cadastrar ONG." });
+        }
+    },
+
     login: async (req, res) => {
         try {
             const { email, password } = req.body;
@@ -93,11 +176,27 @@ export const AuthController = {
 
             const { data: profile, error: profileError } = await supabaseAdmin
                 .from('profiles')
-                .select('nome, cpf, cargo')
+                .select('nome, cpf, cargo, homologacao_status, homologacao_motivo')
                 .eq('id', data.user.id)
                 .single();
 
             if (profileError) throw profileError;
+
+            // Trava de homologação: ONG só entra após aprovação do dev.
+            // (O token nunca é entregue para uma ONG não-aprovada.)
+            if (profile.cargo === 'ong' && profile.homologacao_status !== 'aprovada') {
+                if (profile.homologacao_status === 'rejeitada') {
+                    return res.status(403).json({
+                        message: "Cadastro não aprovado pela administração.",
+                        motivo: profile.homologacao_motivo || null,
+                        status: 'rejeitada'
+                    });
+                }
+                return res.status(403).json({
+                    message: "Cadastro em análise. Você poderá acessar assim que sua ONG for homologada.",
+                    status: 'pendente'
+                });
+            }
 
             res.json({
                 token: data.session.access_token,

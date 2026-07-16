@@ -4,8 +4,11 @@ import { verificarToken } from '../middlewares/authMiddleware.js'; // Importaç�
 
 const router = Router();
 
-// Rota de Registro - Agora permite enviar o 'cargo' no JSON
+// Registro público — cria apenas 'usuario' (app mobile)
 router.post('/register', AuthController.register);
+
+// Cadastro self-service de ONG (fica 'pendente' até o dev homologar)
+router.post('/register-ong', AuthController.registerOng);
 
 // Rota de Login - Retorna o 'cargo' para o frontend redirecionar para a tela certa
 router.post('/login', AuthController.login);
