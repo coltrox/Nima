@@ -28,6 +28,19 @@ export const VaquinhaController = {
         }
     },
 
+    // Vaquinhas da ONG logada (inclui inativas — para o painel gerenciar)
+    async listarMinhas(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('vaquinhas').select('*').eq('ong_id', req.userId)
+                .order('created_at', { ascending: false });
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar suas vaquinhas.', details: error.message });
+        }
+    },
+
     // Lista as vaquinhas ativas de todas as ONGs (o usuário vê o PIX para doar)
     async listar(req, res) {
         try {

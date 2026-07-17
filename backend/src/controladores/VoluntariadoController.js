@@ -19,6 +19,19 @@ export const VoluntariadoController = {
         }
     },
 
+    // Vagas da ONG logada (inclui inativas)
+    async listarMinhasVagas(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('vagas_voluntariado').select('*').eq('ong_id', req.userId)
+                .order('created_at', { ascending: false });
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar suas vagas.', details: error.message });
+        }
+    },
+
     // Lista todas as vagas ativas (de todas as ONGs), com dados de contato da ONG
     async listarVagas(req, res) {
         try {

@@ -6,6 +6,7 @@ const router = Router();
 
 // ONG gerencia vagas e vê candidatos
 router.post('/vagas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.criarVaga);
+router.get('/vagas/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.listarMinhasVagas);
 router.get('/vagas/inscricoes', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.inscricoesDaOng);
 
 // Usuário lista vagas ativas e se inscreve
