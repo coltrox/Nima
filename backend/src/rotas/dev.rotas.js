@@ -17,4 +17,9 @@ router.get('/dev/overview', soDev, DevController.overview);
 router.get('/dev/usuarios', soDev, DevController.listarUsuarios);
 router.patch('/dev/usuarios/:id/ativo', soDev, DevController.setUsuarioAtivo);
 
+// Patinhas (Smart Tags): o dev fabrica o lote pra ONG; a ONG só relaciona depois
+router.post('/dev/tags', soDev, DevController.criarTagsLote);
+router.get('/dev/tags', soDev, DevController.listarTags);
+router.delete('/dev/tags/:id', soDev, DevController.removerTag);
+
 export default router;

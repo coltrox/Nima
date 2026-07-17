@@ -302,5 +302,30 @@ export const AnimalController = {
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao atualizar contato do dono.', details: error.message });
         }
+    },
+
+    // Exclui um animal (só o dono/ONG). Remove dependentes antes; a Patinha vinculada volta a ficar livre.
+    async remover(req, res) {
+        try {
+            const { id } = req.params;
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, ong_id').eq('id', id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
+            if (animal.ong_id !== req.userId) {
+                return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
+            }
+
+            // Remove dependências (evita erro de FK) e libera as Patinhas vinculadas.
+            await supabaseAdmin.from('solicitacoes_adocao').delete().eq('animal_id', id);
+            await supabaseAdmin.from('leituras_tag').delete().eq('animal_id', id);
+            await supabaseAdmin.from('tags').update({ animal_id: null }).eq('animal_id', id);
+
+            const { error } = await supabaseAdmin.from('animais').delete().eq('id', id);
+            if (error) throw error;
+            return res.json({ message: 'Animal removido.' });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao remover animal.', details: error.message });
+        }
     }
 };

@@ -62,24 +62,6 @@ export const TagController = {
         }
     },
 
-    // Cria uma Patinha livre (sem pet) sob a ONG logada.
-    async criar(req, res) {
-        try {
-            const codigo = String(req.body.codigo || '').trim();
-            if (!codigo) return res.status(400).json({ error: 'Informe o código da Patinha.' });
-
-            const { data, error } = await supabaseAdmin
-                .from('tags').insert({ codigo, ong_id: req.userId }).select().single();
-            if (error) {
-                if (error.code === '23505') return res.status(400).json({ error: 'Já existe uma Patinha com esse código.' });
-                throw error;
-            }
-            return res.status(201).json(data);
-        } catch (error) {
-            return res.status(500).json({ error: 'Erro ao criar Patinha.', details: error.message });
-        }
-    },
-
     // Vincula uma Patinha (da ONG) a um pet (da ONG). Sincroniza animais.smart_tag_id.
     async vincular(req, res) {
         try {
@@ -130,28 +112,6 @@ export const TagController = {
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao desvincular Patinha.', details: error.message });
-        }
-    },
-
-    // Remove a Patinha do registro.
-    async remover(req, res) {
-        try {
-            const { id } = req.params;
-            const { data: tag, error: tErr } = await supabaseAdmin
-                .from('tags').select('id, ong_id, codigo, animal_id').eq('id', id).maybeSingle();
-            if (tErr) throw tErr;
-            if (!tag) return res.status(404).json({ error: 'Patinha não encontrada.' });
-            if (tag.ong_id !== req.userId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
-
-            if (tag.animal_id) {
-                await supabaseAdmin.from('animais')
-                    .update({ smart_tag_id: null }).eq('id', tag.animal_id).eq('smart_tag_id', tag.codigo);
-            }
-            const { error } = await supabaseAdmin.from('tags').delete().eq('id', id);
-            if (error) throw error;
-            return res.json({ message: 'Patinha removida.' });
-        } catch (error) {
-            return res.status(500).json({ error: 'Erro ao remover Patinha.', details: error.message });
         }
     },
 

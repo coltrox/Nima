@@ -143,6 +143,82 @@ export const DevController = {
         }
     },
 
+    // Gera um LOTE de Patinhas (Smart Tags) para uma ONG. body: { ong_id, quantidade, prefixo? }
+    // O DEV é quem fabrica/distribui as tags; a ONG depois só relaciona a um pet.
+    criarTagsLote: async (req, res) => {
+        try {
+            const { ong_id } = req.body;
+            const quantidade = parseInt(req.body.quantidade, 10);
+            const prefixo = String(req.body.prefixo || 'NIMA-').trim();
+
+            if (!ong_id) return res.status(400).json({ message: "Informe a ONG (ong_id)." });
+            if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 200) {
+                return res.status(400).json({ message: "Quantidade deve ser entre 1 e 200." });
+            }
+
+            const { data: ong, error: ongErr } = await supabaseAdmin
+                .from('profiles').select('id, cargo').eq('id', ong_id).maybeSingle();
+            if (ongErr) throw ongErr;
+            if (!ong || ong.cargo !== 'ong') return res.status(404).json({ message: "ONG não encontrada." });
+
+            // Continua a numeração a partir do maior código existente com esse prefixo.
+            const { data: existentes } = await supabaseAdmin
+                .from('tags').select('codigo').ilike('codigo', `${prefixo}%`);
+            let maiorN = 0;
+            for (const t of existentes || []) {
+                const m = String(t.codigo).match(/(\d+)\s*$/);
+                if (m) maiorN = Math.max(maiorN, parseInt(m[1], 10));
+            }
+
+            const criadas = [];
+            let n = maiorN;
+            let tentativas = 0;
+            while (criadas.length < quantidade && tentativas < quantidade * 6) {
+                n += 1; tentativas += 1;
+                const codigo = `${prefixo}${String(n).padStart(4, '0')}`;
+                const { data, error } = await supabaseAdmin
+                    .from('tags').insert({ codigo, ong_id }).select().single();
+                if (error) {
+                    if (error.code === '23505') continue; // código já existe: pula
+                    throw error;
+                }
+                criadas.push(data);
+            }
+            return res.status(201).json({ criadas: criadas.length, tags: criadas });
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao gerar Patinhas.", error: error.message });
+        }
+    },
+
+    // Lista Patinhas (todas ou de uma ONG via ?ong_id), com o pet vinculado se houver.
+    listarTags: async (req, res) => {
+        try {
+            const { ong_id } = req.query;
+            let query = supabaseAdmin
+                .from('tags')
+                .select('*, animal:animais(id, nome), ong:profiles!tags_ong_id_fkey(id, nome)')
+                .order('created_at', { ascending: false });
+            if (ong_id) query = query.eq('ong_id', ong_id);
+            const { data, error } = await query;
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao listar Patinhas.", error: error.message });
+        }
+    },
+
+    // Remove uma Patinha do estoque (dev).
+    removerTag: async (req, res) => {
+        try {
+            const { id } = req.params;
+            const { error } = await supabaseAdmin.from('tags').delete().eq('id', id);
+            if (error) throw error;
+            return res.json({ message: "Patinha removida." });
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao remover Patinha.", error: error.message });
+        }
+    },
+
     // Dev edita as infos de contato/cadastro de uma ONG.
     atualizarOng: async (req, res) => {
         try {

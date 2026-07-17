@@ -31,5 +31,6 @@ router.put('/animais/:id/smart-tag', verificarToken, verificarCargo(['ong', 'des
 router.put('/animais/:id/status', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarStatus);
 router.post('/animais/:id/fotos', verificarToken, verificarCargo(['ong', 'desenvolvedor']), upload.single('foto'), AnimalController.adicionarFoto);
 router.put('/animais/:id/dono', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarDono);
+router.delete('/animais/:id', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.remover);
 
 export default router;
