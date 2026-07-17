@@ -9,7 +9,7 @@ export const DevController = {
             const { status } = req.query;
             let query = supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, homologacao_status, homologacao_motivo, homologado_em, created_at')
+                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, homologacao_status, homologacao_motivo, homologado_em, created_at, ativo')
                 .eq('cargo', 'ong')
                 .order('created_at', { ascending: false });
 
