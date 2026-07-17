@@ -64,6 +64,85 @@ export const DevController = {
         }
     },
 
+    // Lista TODOS os usuários (governança geral). Filtros: ?cargo, ?ativo, ?busca (nome/email).
+    listarUsuarios: async (req, res) => {
+        try {
+            const { cargo, ativo, busca } = req.query;
+            let query = supabaseAdmin
+                .from('profiles')
+                .select('id, nome, email, cpf, cnpj, cargo, ativo, homologacao_status, created_at')
+                .order('created_at', { ascending: false });
+            if (cargo) query = query.eq('cargo', cargo);
+            if (ativo === 'true' || ativo === 'false') query = query.eq('ativo', ativo === 'true');
+            if (busca) query = query.or(`nome.ilike.%${busca}%,email.ilike.%${busca}%`);
+            const { data, error } = await query;
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao listar usuários.", error: error.message });
+        }
+    },
+
+    // Suspende/reativa uma conta (qualquer cargo). O dev não pode mexer na própria.
+    setUsuarioAtivo: async (req, res) => {
+        try {
+            const { id } = req.params;
+            const { ativo } = req.body;
+            if (typeof ativo !== 'boolean') {
+                return res.status(400).json({ message: "Campo 'ativo' (boolean) é obrigatório." });
+            }
+            if (id === req.userId) {
+                return res.status(400).json({ message: "Você não pode suspender a própria conta." });
+            }
+            const { data, error } = await supabaseAdmin
+                .from('profiles').update({ ativo }).eq('id', id)
+                .select('id, nome, ativo').maybeSingle();
+            if (error) throw error;
+            if (!data) return res.status(404).json({ message: "Usuário não encontrado." });
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao atualizar status do usuário.", error: error.message });
+        }
+    },
+
+    // Visão geral do sistema: contagens reais para os cards do painel dev.
+    overview: async (req, res) => {
+        try {
+            const contar = async (tabela, filtros = {}) => {
+                let q = supabaseAdmin.from(tabela).select('*', { count: 'exact', head: true });
+                for (const [k, v] of Object.entries(filtros)) q = q.eq(k, v);
+                const { count, error } = await q;
+                if (error) throw error;
+                return count || 0;
+            };
+            const [
+                total, tutores, ongs, devs,
+                ongPend, ongAprov, ongRej,
+                aniTotal, aniDisp, aniAdot, aniDesap,
+                solTotal, solPend, vaqAtivas, vagAtivas
+            ] = await Promise.all([
+                contar('profiles'), contar('profiles', { cargo: 'usuario' }),
+                contar('profiles', { cargo: 'ong' }), contar('profiles', { cargo: 'desenvolvedor' }),
+                contar('profiles', { cargo: 'ong', homologacao_status: 'pendente' }),
+                contar('profiles', { cargo: 'ong', homologacao_status: 'aprovada' }),
+                contar('profiles', { cargo: 'ong', homologacao_status: 'rejeitada' }),
+                contar('animais'), contar('animais', { status_posse: 'Disponível' }),
+                contar('animais', { status_posse: 'Adotado' }), contar('animais', { status_posse: 'Desaparecido' }),
+                contar('solicitacoes_adocao'), contar('solicitacoes_adocao', { status: 'pendente' }),
+                contar('vaquinhas', { ativa: true }), contar('vagas_voluntariado', { ativa: true }),
+            ]);
+            return res.json({
+                usuarios: { total, tutores, ongs, devs },
+                ongs: { pendentes: ongPend, aprovadas: ongAprov, rejeitadas: ongRej },
+                animais: { total: aniTotal, disponiveis: aniDisp, adotados: aniAdot, desaparecidos: aniDesap },
+                solicitacoes: { total: solTotal, pendentes: solPend },
+                vaquinhas_ativas: vaqAtivas, vagas_ativas: vagAtivas,
+            });
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao montar visão geral.", error: error.message });
+        }
+    },
+
     // Dev edita as infos de contato/cadastro de uma ONG.
     atualizarOng: async (req, res) => {
         try {

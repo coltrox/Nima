@@ -7,8 +7,14 @@ const router = Router();
 // Tudo aqui é exclusivo do desenvolvedor (governança / homologação de ONGs — RF16).
 const soDev = [verificarToken, verificarCargo(['desenvolvedor'])];
 
+// Governança de ONGs
 router.get('/dev/ongs', soDev, DevController.listarOngs);
 router.patch('/dev/ongs/:id/homologar', soDev, DevController.homologar);
 router.put('/dev/ongs/:id', soDev, DevController.atualizarOng);
+
+// Visão geral + gestão de todos os usuários
+router.get('/dev/overview', soDev, DevController.overview);
+router.get('/dev/usuarios', soDev, DevController.listarUsuarios);
+router.patch('/dev/usuarios/:id/ativo', soDev, DevController.setUsuarioAtivo);
 
 export default router;
