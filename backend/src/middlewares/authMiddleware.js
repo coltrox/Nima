@@ -20,7 +20,7 @@ export const verificarToken = async (req, res, next) => {
         // de permissão/homologação em tempo real (RF16).
         const { data: profile, error: profileError } = await supabaseAdmin
             .from('profiles')
-            .select('cargo, homologacao_status')
+            .select('cargo, homologacao_status, ativo')
             .eq('id', data.user.id)
             .single();
 
@@ -28,9 +28,15 @@ export const verificarToken = async (req, res, next) => {
             return res.status(403).json({ message: "Perfil do usuário não encontrado." });
         }
 
+        // Conta suspensa pelo dev: derruba a sessão na próxima requisição.
+        if (profile.ativo === false) {
+            return res.status(403).json({ message: "Conta suspensa." });
+        }
+
         req.userId = data.user.id;
         req.userCargo = profile.cargo;
         req.userStatus = profile.homologacao_status;
+        req.userAtivo = profile.ativo;
 
         next();
     } catch (error) {

@@ -176,11 +176,16 @@ export const AuthController = {
 
             const { data: profile, error: profileError } = await supabaseAdmin
                 .from('profiles')
-                .select('nome, cpf, cargo, homologacao_status, homologacao_motivo')
+                .select('nome, cpf, cargo, homologacao_status, homologacao_motivo, ativo')
                 .eq('id', data.user.id)
                 .single();
 
             if (profileError) throw profileError;
+
+            // Conta suspensa pelo dev: bloqueia o login de qualquer cargo.
+            if (profile.ativo === false) {
+                return res.status(403).json({ message: "Conta suspensa. Fale com a administração.", status: 'suspensa' });
+            }
 
             // Trava de homologação: ONG só entra após aprovação do dev.
             // (O token nunca é entregue para uma ONG não-aprovada.)
