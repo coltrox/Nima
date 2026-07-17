@@ -1,8 +1,12 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { AnimalController } from '../controladores/AnimalController.js';
 import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js';
 
 const router = Router();
+
+// Upload em memória (o buffer vai direto pro Supabase Storage). Limite 5 MB.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 // Feed recomendado do tutor (precisa vir antes de '/animais/:id' para não colidir) — RF06
 router.get('/animais/recomendados', verificarToken, AnimalController.recomendados);
@@ -22,5 +26,6 @@ router.post('/animais', verificarToken, verificarCargo(['ong', 'desenvolvedor'])
 router.put('/animais/:id/vacinas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarProntuarioVacinas);
 router.put('/animais/:id/smart-tag', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.vincularSmartTag);
 router.put('/animais/:id/status', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarStatus);
+router.post('/animais/:id/fotos', verificarToken, verificarCargo(['ong', 'desenvolvedor']), upload.single('foto'), AnimalController.adicionarFoto);
 
 export default router;

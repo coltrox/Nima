@@ -1,4 +1,5 @@
 // src/controladores/AnimalController.js
+import { randomUUID } from 'node:crypto';
 import supabaseAdmin from '../config/supabaseClient.js';
 import { recomendarAnimais } from '../servicos/recomendacaoService.js';
 
@@ -194,6 +195,41 @@ export const AnimalController = {
             return res.status(200).json({ message: 'Status do animal updated com sucesso.', animal: mapAnimal(data) });
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao atualizar status.', details: error.message });
+        }
+    },
+
+    // Upload de uma foto do animal (multipart via multer). Só o dono envia.
+    async adicionarFoto(req, res) {
+        try {
+            const { id } = req.params;
+            if (!req.file) return res.status(400).json({ error: 'Arquivo "foto" não enviado.' });
+
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, ong_id, fotos').eq('id', id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
+            if (animal.ong_id !== req.userId) {
+                return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
+            }
+
+            const ext = (req.file.mimetype.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+            const caminho = `${id}/${randomUUID()}.${ext}`;
+
+            const { error: upErr } = await supabaseAdmin.storage
+                .from('animais')
+                .upload(caminho, req.file.buffer, { contentType: req.file.mimetype, upsert: false });
+            if (upErr) throw upErr;
+
+            const { data: pub } = supabaseAdmin.storage.from('animais').getPublicUrl(caminho);
+            const novasFotos = [...(animal.fotos || []), pub.publicUrl];
+
+            const { data, error } = await supabaseAdmin
+                .from('animais').update({ fotos: novasFotos }).eq('id', id).select().single();
+            if (error) throw error;
+
+            return res.status(201).json(mapAnimal(data));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao enviar foto.', details: error.message });
         }
     }
 };
