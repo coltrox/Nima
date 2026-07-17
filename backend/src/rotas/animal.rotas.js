@@ -10,6 +10,9 @@ router.get('/animais/recomendados', verificarToken, AnimalController.recomendado
 // Mural de desaparecidos (antes de '/animais/:id') — RF15
 router.get('/animais/desaparecidos', verificarToken, AnimalController.desaparecidos);
 
+// Acervo da ONG logada (antes de '/animais/:id' para não colidir)
+router.get('/animais/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.listarMinhas);
+
 // Listagem geral e ficha pública/detalhe
 router.get('/animais', verificarToken, AnimalController.listarTodos);
 router.get('/animais/:id', verificarToken, AnimalController.buscarPorId);

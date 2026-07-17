@@ -23,15 +23,16 @@ export const AnimalController = {
     // RF11: Cadastro completo de animais por uma ONG
     async cadastrar(req, res) {
         try {
-            const { nome, especie, raca, porte, idade, temperamento, fotos, ong_id } = req.body;
+            const { nome, especie, raca, porte, idade, temperamento, fotos } = req.body;
+            const ong_id = req.userId; // dono = ONG logada (nunca confiar no body)
 
-            if (!nome || !especie || !raca || !porte || !idade || !temperamento || !ong_id) {
+            if (!nome || !especie || !raca || !porte || !idade || !temperamento) {
                 return res.status(400).json({ error: 'Campos obrigatórios ausentes.' });
             }
 
             const { data, error } = await supabaseAdmin
                 .from('animais')
-                .insert({ nome, especie, raca, porte, idade, temperamento, fotos, ong_id })
+                .insert({ nome, especie, raca, porte, idade, temperamento, fotos: fotos ?? [], ong_id })
                 .select()
                 .single();
 
@@ -51,6 +52,19 @@ export const AnimalController = {
             return res.status(200).json(data.map(mapAnimal));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao buscar animais.', details: error.message });
+        }
+    },
+
+    // Animais da ONG logada (para o painel gerenciar o próprio acervo)
+    async listarMinhas(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('animais').select('*').eq('ong_id', req.userId)
+                .order('created_at', { ascending: false });
+            if (error) throw error;
+            return res.status(200).json(data.map(mapAnimal));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao buscar seus animais.', details: error.message });
         }
     },
 
