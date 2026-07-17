@@ -17,6 +17,9 @@ router.get('/animais/desaparecidos', verificarToken, AnimalController.desapareci
 // Acervo da ONG logada (antes de '/animais/:id' para não colidir)
 router.get('/animais/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.listarMinhas);
 
+// Ficha pública do pet por id (antiperda) — PÚBLICA, sem auth. Usada pela web /pets/:id.
+router.get('/pets/:id', AnimalController.fichaPublica);
+
 // Listagem geral e ficha pública/detalhe
 router.get('/animais', verificarToken, AnimalController.listarTodos);
 router.get('/animais/:id', verificarToken, AnimalController.buscarPorId);
@@ -27,5 +30,6 @@ router.put('/animais/:id/vacinas', verificarToken, verificarCargo(['ong', 'desen
 router.put('/animais/:id/smart-tag', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.vincularSmartTag);
 router.put('/animais/:id/status', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarStatus);
 router.post('/animais/:id/fotos', verificarToken, verificarCargo(['ong', 'desenvolvedor']), upload.single('foto'), AnimalController.adicionarFoto);
+router.put('/animais/:id/dono', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.atualizarDono);
 
 export default router;

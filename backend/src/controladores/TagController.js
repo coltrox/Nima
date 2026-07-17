@@ -1,5 +1,6 @@
 // Smart Tag antiperda + ficha pública (RF14/RF17/RF18)
 import supabaseAdmin from '../config/supabaseClient.js';
+import { resolverContato } from '../servicos/contatoAnimal.js';
 
 const fichaPublica = (a) => a && {
     id: a.id, nome: a.nome, especie: a.especie, raca: a.raca, porte: a.porte,
@@ -27,11 +28,11 @@ export const TagController = {
                 user_agent: req.headers['user-agent'] ?? null
             });
 
-            // Contato do responsável (ONG) para exibir na ficha pública
-            const { data: responsavel } = await supabaseAdmin
+            // Contato para exibir na ficha: dono/tutor se preenchido, senão a ONG responsável
+            const { data: ong } = await supabaseAdmin
                 .from('profiles').select('nome, telefone, whatsapp').eq('id', animal.ong_id).maybeSingle();
 
-            return res.json({ animal: fichaPublica(animal), contato: responsavel || null });
+            return res.json({ animal: fichaPublica(animal), contato: resolverContato(animal, ong) });
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao ler a tag.', details: error.message });
         }

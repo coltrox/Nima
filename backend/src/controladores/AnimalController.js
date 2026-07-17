@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import supabaseAdmin from '../config/supabaseClient.js';
 import { recomendarAnimais } from '../servicos/recomendacaoService.js';
+import { resolverContato } from '../servicos/contatoAnimal.js';
 
 const mapAnimal = (row) => row && {
     id: row.id,
@@ -16,15 +17,32 @@ const mapAnimal = (row) => row && {
     status_posse: row.status_posse,
     smart_tag_id: row.smart_tag_id,
     ong_id: row.ong_id,
+    dono_nome: row.dono_nome ?? null,
+    dono_telefone: row.dono_telefone ?? null,
+    dono_whatsapp: row.dono_whatsapp ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at
+};
+
+// Ficha pública (antiperda): não expõe ong_id nem dados internos do dono além do contato.
+const mapFichaPublica = (row) => row && {
+    id: row.id,
+    nome: row.nome,
+    especie: row.especie,
+    raca: row.raca,
+    porte: row.porte,
+    idade: row.idade,
+    temperamento: row.temperamento,
+    fotos: row.fotos,
+    prontuario_vacinas: row.prontuario_vacinas,
+    status_posse: row.status_posse
 };
 
 export const AnimalController = {
     // RF11: Cadastro completo de animais por uma ONG
     async cadastrar(req, res) {
         try {
-            const { nome, especie, raca, porte, idade, temperamento, fotos } = req.body;
+            const { nome, especie, raca, porte, idade, temperamento, fotos, dono_nome, dono_telefone, dono_whatsapp } = req.body;
             const ong_id = req.userId; // dono = ONG logada (nunca confiar no body)
 
             if (!nome || !especie || !raca || !porte || !idade || !temperamento) {
@@ -33,7 +51,12 @@ export const AnimalController = {
 
             const { data, error } = await supabaseAdmin
                 .from('animais')
-                .insert({ nome, especie, raca, porte, idade, temperamento, fotos: fotos ?? [], ong_id })
+                .insert({
+                    nome, especie, raca, porte, idade, temperamento, fotos: fotos ?? [], ong_id,
+                    dono_nome: dono_nome ?? null,
+                    dono_telefone: dono_telefone ?? null,
+                    dono_whatsapp: dono_whatsapp ?? null
+                })
                 .select()
                 .single();
 
@@ -230,6 +253,54 @@ export const AnimalController = {
             return res.status(201).json(mapAnimal(data));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao enviar foto.', details: error.message });
+        }
+    },
+
+    // Ficha pública do pet por id (antiperda) — pública, sem auth e sem registrar leitura.
+    // Usada pela rota web /pets/:id (link compartilhável). O /tag/:codigo passa por lerTag (loga geo).
+    async fichaPublica(req, res) {
+        try {
+            const { id } = req.params;
+            const { data: animal, error } = await supabaseAdmin
+                .from('animais').select('*').eq('id', id).maybeSingle();
+            if (error) throw error;
+            if (!animal) return res.status(404).json({ error: 'Pet não encontrado.' });
+
+            const { data: ong } = await supabaseAdmin
+                .from('profiles').select('nome, telefone, whatsapp').eq('id', animal.ong_id).maybeSingle();
+
+            return res.json({ animal: mapFichaPublica(animal), contato: resolverContato(animal, ong) });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao carregar a ficha.', details: error.message });
+        }
+    },
+
+    // ONG/dev preenche o contato do dono/tutor (para a ficha pública). Só o dono do animal.
+    async atualizarDono(req, res) {
+        try {
+            const { id } = req.params;
+            const { dono_nome, dono_telefone, dono_whatsapp } = req.body;
+
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, ong_id').eq('id', id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
+            if (animal.ong_id !== req.userId) {
+                return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
+            }
+
+            const patch = {};
+            if (dono_nome !== undefined) patch.dono_nome = dono_nome || null;
+            if (dono_telefone !== undefined) patch.dono_telefone = dono_telefone || null;
+            if (dono_whatsapp !== undefined) patch.dono_whatsapp = dono_whatsapp || null;
+
+            const { data, error } = await supabaseAdmin
+                .from('animais').update(patch).eq('id', id).select().single();
+            if (error) throw error;
+
+            return res.json({ message: 'Contato do dono atualizado.', animal: mapAnimal(data) });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao atualizar contato do dono.', details: error.message });
         }
     }
 };
