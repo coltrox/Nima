@@ -67,12 +67,13 @@ export const DevController = {
     // Lista TODOS os usuários (governança geral). Filtros: ?cargo, ?ativo, ?busca (nome/email).
     listarUsuarios: async (req, res) => {
         try {
-            const { cargo, ativo, busca } = req.query;
+            const { cargo, ativo, busca, ong_id } = req.query;
             let query = supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cnpj, cargo, ativo, homologacao_status, created_at')
+                .select('id, nome, email, cpf, cnpj, cargo, ativo, homologacao_status, ong_id, created_at')
                 .order('created_at', { ascending: false });
             if (cargo) query = query.eq('cargo', cargo);
+            if (ong_id) query = query.eq('ong_id', ong_id); // membros de uma ONG
             if (ativo === 'true' || ativo === 'false') query = query.eq('ativo', ativo === 'true');
             if (busca) query = query.or(`nome.ilike.%${busca}%,email.ilike.%${busca}%`);
             const { data, error } = await query;
@@ -140,6 +141,82 @@ export const DevController = {
             });
         } catch (error) {
             return res.status(500).json({ message: "Erro ao montar visão geral.", error: error.message });
+        }
+    },
+
+    // Cria um usuário de equipe: um DEV (cargo 'desenvolvedor') ou um MEMBRO de ONG
+    // (cargo 'ong' + ong_id da ONG dona — compartilha os pets/tags/vaquinhas dela).
+    criarUsuario: async (req, res) => {
+        try {
+            const { nome, email, senha, cargo, ong_id, telefone, cpf } = req.body;
+
+            if (!nome || !email || !senha) {
+                return res.status(400).json({ message: "Nome, e-mail e senha são obrigatórios." });
+            }
+            if (String(senha).length < 6) {
+                return res.status(400).json({ message: "A senha deve ter ao menos 6 caracteres." });
+            }
+            if (!['desenvolvedor', 'ong'].includes(cargo)) {
+                return res.status(400).json({ message: "Cargo deve ser 'desenvolvedor' ou 'ong'." });
+            }
+
+            // Membro de ONG: valida a ONG mãe e herda o status de homologação dela.
+            let homologacao_status = null;
+            let vinculoOng = null;
+            if (cargo === 'ong') {
+                if (ong_id) {
+                    const { data: mae, error: maeErr } = await supabaseAdmin
+                        .from('profiles').select('id, cargo, homologacao_status, ong_id').eq('id', ong_id).maybeSingle();
+                    if (maeErr) throw maeErr;
+                    if (!mae || mae.cargo !== 'ong') return res.status(404).json({ message: "ONG não encontrada." });
+                    // Um membro sempre aponta para a ONG dona (não para outro membro).
+                    vinculoOng = mae.ong_id ?? mae.id;
+                    homologacao_status = mae.homologacao_status ?? 'aprovada';
+                } else {
+                    homologacao_status = 'aprovada'; // ONG criada direto pelo dev já nasce aprovada
+                }
+            }
+
+            const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+                email,
+                password: senha,
+                email_confirm: true,
+                user_metadata: { nome, cargo }
+            });
+            if (authError) {
+                if (/already been registered|already registered/i.test(authError.message)) {
+                    return res.status(400).json({ message: "E-mail já cadastrado." });
+                }
+                throw authError;
+            }
+
+            const novoId = authData.user.id;
+            const { data, error } = await supabaseAdmin
+                .from('profiles')
+                .insert({
+                    id: novoId,
+                    nome,
+                    email,
+                    cargo,
+                    ong_id: vinculoOng,
+                    homologacao_status,
+                    ativo: true,
+                    telefone: telefone ?? null,
+                    cpf: cpf ?? null
+                })
+                .select('id, nome, email, cargo, ong_id, ativo, homologacao_status, created_at')
+                .single();
+
+            if (error) {
+                // Não deixa usuário órfão no Auth se o profile falhar.
+                await supabaseAdmin.auth.admin.deleteUser(novoId);
+                if (error.code === '23505') return res.status(400).json({ message: "E-mail ou CPF já cadastrado." });
+                throw error;
+            }
+
+            return res.status(201).json(data);
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao criar usuário.", error: error.message });
         }
     },
 

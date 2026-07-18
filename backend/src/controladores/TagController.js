@@ -53,7 +53,7 @@ export const TagController = {
             const { data, error } = await supabaseAdmin
                 .from('tags')
                 .select('*, animal:animais(id, nome, especie, status_posse)')
-                .eq('ong_id', req.userId)
+                .eq('ong_id', req.ongId)
                 .order('created_at', { ascending: false });
             if (error) throw error;
             return res.json(data);
@@ -73,13 +73,13 @@ export const TagController = {
                 .from('tags').select('id, ong_id, codigo').eq('id', id).maybeSingle();
             if (tErr) throw tErr;
             if (!tag) return res.status(404).json({ error: 'Patinha não encontrada.' });
-            if (tag.ong_id !== req.userId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
+            if (tag.ong_id !== req.ongId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
 
             const { data: animal, error: aErr } = await supabaseAdmin
                 .from('animais').select('id, ong_id').eq('id', animal_id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (animal.ong_id !== req.userId) return res.status(403).json({ error: 'Este animal não é da sua ONG.' });
+            if (animal.ong_id !== req.ongId) return res.status(403).json({ error: 'Este animal não é da sua ONG.' });
 
             const { data, error } = await supabaseAdmin
                 .from('tags').update({ animal_id }).eq('id', id).select().single();
@@ -100,7 +100,7 @@ export const TagController = {
                 .from('tags').select('id, ong_id, codigo, animal_id').eq('id', id).maybeSingle();
             if (tErr) throw tErr;
             if (!tag) return res.status(404).json({ error: 'Patinha não encontrada.' });
-            if (tag.ong_id !== req.userId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
+            if (tag.ong_id !== req.ongId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
 
             if (tag.animal_id) {
                 await supabaseAdmin.from('animais')
@@ -124,7 +124,7 @@ export const TagController = {
                 .from('animais').select('ong_id').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (req.userCargo === 'ong' && animal.ong_id !== req.userId) {
+            if (req.userCargo === 'ong' && animal.ong_id !== req.ongId) {
                 return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
             }
 

@@ -43,7 +43,7 @@ export const AnimalController = {
     async cadastrar(req, res) {
         try {
             const { nome, especie, raca, porte, idade, temperamento, fotos, dono_nome, dono_telefone, dono_whatsapp } = req.body;
-            const ong_id = req.userId; // dono = ONG logada (nunca confiar no body)
+            const ong_id = req.ongId; // dono = ORGANIZAÇÃO da pessoa logada (nunca confiar no body)
 
             if (!nome || !especie || !raca || !porte || !idade || !temperamento) {
                 return res.status(400).json({ error: 'Campos obrigatórios ausentes.' });
@@ -83,7 +83,7 @@ export const AnimalController = {
     async listarMinhas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
-                .from('animais').select('*').eq('ong_id', req.userId)
+                .from('animais').select('*').eq('ong_id', req.ongId)
                 .order('created_at', { ascending: false });
             if (error) throw error;
             return res.status(200).json(data.map(mapAnimal));
@@ -231,7 +231,7 @@ export const AnimalController = {
                 .from('animais').select('id, ong_id, fotos').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (animal.ong_id !== req.userId) {
+            if (animal.ong_id !== req.ongId) {
                 return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
             }
 
@@ -285,7 +285,7 @@ export const AnimalController = {
                 .from('animais').select('id, ong_id').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (animal.ong_id !== req.userId) {
+            if (animal.ong_id !== req.ongId) {
                 return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
             }
 
@@ -312,7 +312,7 @@ export const AnimalController = {
                 .from('animais').select('id, ong_id').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (animal.ong_id !== req.userId) {
+            if (animal.ong_id !== req.ongId) {
                 return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
             }
 

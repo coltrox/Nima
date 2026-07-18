@@ -13,7 +13,7 @@ export const VaquinhaController = {
             const { data, error } = await supabaseAdmin
                 .from('vaquinhas')
                 .insert({
-                    ong_id: req.userId,
+                    ong_id: req.ongId,
                     titulo,
                     descricao: descricao ?? null,
                     meta: meta ?? null,
@@ -32,7 +32,7 @@ export const VaquinhaController = {
     async listarMinhas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
-                .from('vaquinhas').select('*').eq('ong_id', req.userId)
+                .from('vaquinhas').select('*').eq('ong_id', req.ongId)
                 .order('created_at', { ascending: false });
             if (error) throw error;
             return res.json(data);
@@ -80,7 +80,7 @@ export const VaquinhaController = {
                 .from('vaquinhas').select('ong_id').eq('id', id).maybeSingle();
             if (vErr) throw vErr;
             if (!vaquinha) return res.status(404).json({ error: 'Vaquinha não encontrada.' });
-            if (vaquinha.ong_id !== req.userId) {
+            if (vaquinha.ong_id !== req.ongId) {
                 return res.status(403).json({ error: 'Esta vaquinha não pertence à sua ONG.' });
             }
 

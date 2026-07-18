@@ -15,6 +15,7 @@ router.put('/dev/ongs/:id', soDev, DevController.atualizarOng);
 // Visão geral + gestão de todos os usuários
 router.get('/dev/overview', soDev, DevController.overview);
 router.get('/dev/usuarios', soDev, DevController.listarUsuarios);
+router.post('/dev/usuarios', soDev, DevController.criarUsuario);
 router.patch('/dev/usuarios/:id/ativo', soDev, DevController.setUsuarioAtivo);
 
 // Patinhas (Smart Tags): o dev fabrica o lote pra ONG; a ONG só relaciona depois

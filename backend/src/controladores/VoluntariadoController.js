@@ -10,7 +10,7 @@ export const VoluntariadoController = {
 
             const { data, error } = await supabaseAdmin
                 .from('vagas_voluntariado')
-                .insert({ ong_id: req.userId, titulo, descricao: descricao ?? null })
+                .insert({ ong_id: req.ongId, titulo, descricao: descricao ?? null })
                 .select().single();
             if (error) throw error;
             return res.status(201).json(data);
@@ -23,7 +23,7 @@ export const VoluntariadoController = {
     async listarMinhasVagas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
-                .from('vagas_voluntariado').select('*').eq('ong_id', req.userId)
+                .from('vagas_voluntariado').select('*').eq('ong_id', req.ongId)
                 .order('created_at', { ascending: false });
             if (error) throw error;
             return res.json(data);
@@ -72,7 +72,7 @@ export const VoluntariadoController = {
     async inscricoesDaOng(req, res) {
         try {
             const { data: vagas, error: vErr } = await supabaseAdmin
-                .from('vagas_voluntariado').select('id, titulo').eq('ong_id', req.userId);
+                .from('vagas_voluntariado').select('id, titulo').eq('ong_id', req.ongId);
             if (vErr) throw vErr;
 
             const ids = vagas.map((v) => v.id);

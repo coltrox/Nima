@@ -20,7 +20,7 @@ export const verificarToken = async (req, res, next) => {
         // de permissão/homologação em tempo real (RF16).
         const { data: profile, error: profileError } = await supabaseAdmin
             .from('profiles')
-            .select('cargo, homologacao_status, ativo')
+            .select('cargo, homologacao_status, ativo, ong_id')
             .eq('id', data.user.id)
             .single();
 
@@ -37,6 +37,9 @@ export const verificarToken = async (req, res, next) => {
         req.userCargo = profile.cargo;
         req.userStatus = profile.homologacao_status;
         req.userAtivo = profile.ativo;
+        // Organização à qual a pessoa pertence: membro aponta pra ONG dona; dono/dev é ele mesmo.
+        // Todo escopo de ONG (animais, tags, vaquinhas, vagas, candidaturas) usa req.ongId.
+        req.ongId = profile.ong_id ?? data.user.id;
 
         next();
     } catch (error) {

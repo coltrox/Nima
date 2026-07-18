@@ -55,7 +55,7 @@ export const SolicitacaoController = {
     // RF07/RF08/RF09: ONG vê as solicitações dos SEUS animais, com dossiê + parecer da IA do candidato
     async listarDaOng(req, res) {
         try {
-            const ongId = req.userId;
+            const ongId = req.ongId;
 
             const { data: meusAnimais, error: aErr } = await supabaseAdmin
                 .from('animais').select('id, nome, especie, raca, porte, idade, status_posse').eq('ong_id', ongId);
@@ -105,7 +105,7 @@ export const SolicitacaoController = {
     // RF10: ONG aprova/recusa. Ao aprovar, o animal vira "Adotado" e as demais pendentes são recusadas.
     async decidir(req, res) {
         try {
-            const ongId = req.userId;
+            const ongId = req.ongId;
             const { id } = req.params;
             const { status } = req.body;
 
