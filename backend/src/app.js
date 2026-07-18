@@ -11,6 +11,7 @@ import ongRotas from './rotas/ong.rotas.js';
 import voluntariadoRotas from './rotas/voluntariado.rotas.js';
 import vaquinhaRotas from './rotas/vaquinha.rotas.js';
 import devRotas from './rotas/dev.rotas.js';
+import equipeRotas from './rotas/equipe.rotas.js';
 
 const app = express();
 
@@ -42,6 +43,9 @@ app.use('/api', tagRotas);
 app.use('/api', ongRotas);
 app.use('/api', voluntariadoRotas);
 app.use('/api', vaquinhaRotas);
+
+// 4.1 Equipe: a própria ONG gerencia quem acessa o painel dela (/api/ong/equipe)
+app.use('/api', equipeRotas);
 
 // 5. Painel do desenvolvedor: homologação e gestão de ONGs (/api/dev/*)
 app.use('/api', devRotas);
