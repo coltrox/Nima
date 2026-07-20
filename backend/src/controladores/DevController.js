@@ -70,7 +70,8 @@ export const DevController = {
             const { cargo, ativo, busca, ong_id } = req.query;
             let query = supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cnpj, cargo, ativo, homologacao_status, ong_id, created_at')
+                // Sem cpf/cnpj de propósito: a gestão de contas não precisa do documento.
+                .select('id, nome, email, cargo, ativo, homologacao_status, ong_id, suspenso_com_ong, created_at')
                 .order('created_at', { ascending: false });
             if (cargo) query = query.eq('cargo', cargo);
             if (ong_id) query = query.eq('ong_id', ong_id); // membros de uma ONG
@@ -95,12 +96,44 @@ export const DevController = {
             if (id === req.userId) {
                 return res.status(400).json({ message: "Você não pode suspender a própria conta." });
             }
+            // Precisa saber se o alvo é a CONTA PRINCIPAL de uma ONG (cargo ong + ong_id null):
+            // nesse caso a suspensão desce para a equipe inteira.
+            const { data: alvo, error: alvoErr } = await supabaseAdmin
+                .from('profiles').select('id, cargo, ong_id').eq('id', id).maybeSingle();
+            if (alvoErr) throw alvoErr;
+            if (!alvo) return res.status(404).json({ message: "Usuário não encontrado." });
+
             const { data, error } = await supabaseAdmin
-                .from('profiles').update({ ativo }).eq('id', id)
+                .from('profiles').update({ ativo, suspenso_com_ong: false }).eq('id', id)
                 .select('id, nome, ativo').maybeSingle();
             if (error) throw error;
-            if (!data) return res.status(404).json({ message: "Usuário não encontrado." });
-            return res.json(data);
+
+            let membros_afetados = 0;
+            const ehContaPrincipalDeOng = alvo.cargo === 'ong' && !alvo.ong_id;
+            if (ehContaPrincipalDeOng) {
+                if (ativo === false) {
+                    // Derruba só quem estava ativo e marca a flag, para a reativação
+                    // saber quem voltar (quem a ONG já tinha suspendido fica de fora).
+                    const { data: caidos, error: cErr } = await supabaseAdmin
+                        .from('profiles')
+                        .update({ ativo: false, suspenso_com_ong: true })
+                        .eq('ong_id', id).eq('ativo', true)
+                        .select('id');
+                    if (cErr) throw cErr;
+                    membros_afetados = caidos?.length || 0;
+                } else {
+                    // Reativa APENAS quem caiu junto com a ONG.
+                    const { data: voltaram, error: rErr } = await supabaseAdmin
+                        .from('profiles')
+                        .update({ ativo: true, suspenso_com_ong: false })
+                        .eq('ong_id', id).eq('suspenso_com_ong', true)
+                        .select('id');
+                    if (rErr) throw rErr;
+                    membros_afetados = voltaram?.length || 0;
+                }
+            }
+
+            return res.json({ ...data, membros_afetados });
         } catch (error) {
             return res.status(500).json({ message: "Erro ao atualizar status do usuário.", error: error.message });
         }
@@ -109,31 +142,36 @@ export const DevController = {
     // Visão geral do sistema: contagens reais para os cards do painel dev.
     overview: async (req, res) => {
         try {
+            // `null` num filtro vira `.is(col, null)` — usado para separar a CONTA PRINCIPAL
+            // da ONG (ong_id null) dos MEMBROS da equipe dela (ong_id preenchido).
             const contar = async (tabela, filtros = {}) => {
                 let q = supabaseAdmin.from(tabela).select('*', { count: 'exact', head: true });
-                for (const [k, v] of Object.entries(filtros)) q = q.eq(k, v);
+                for (const [k, v] of Object.entries(filtros)) q = v === null ? q.is(k, null) : q.eq(k, v);
                 const { count, error } = await q;
                 if (error) throw error;
                 return count || 0;
             };
+            const soOng = { cargo: 'ong', ong_id: null }; // organizações, sem contar a equipe
             const [
-                total, tutores, ongs, devs,
+                total, tutores, ongs, cargoOngTodos, devs,
                 ongPend, ongAprov, ongRej,
                 aniTotal, aniDisp, aniAdot, aniDesap,
                 solTotal, solPend, vaqAtivas, vagAtivas
             ] = await Promise.all([
                 contar('profiles'), contar('profiles', { cargo: 'usuario' }),
-                contar('profiles', { cargo: 'ong' }), contar('profiles', { cargo: 'desenvolvedor' }),
-                contar('profiles', { cargo: 'ong', homologacao_status: 'pendente' }),
-                contar('profiles', { cargo: 'ong', homologacao_status: 'aprovada' }),
-                contar('profiles', { cargo: 'ong', homologacao_status: 'rejeitada' }),
+                contar('profiles', soOng),
+                contar('profiles', { cargo: 'ong' }), // principais + membros; a diferença dá os membros
+                contar('profiles', { cargo: 'desenvolvedor' }),
+                contar('profiles', { ...soOng, homologacao_status: 'pendente' }),
+                contar('profiles', { ...soOng, homologacao_status: 'aprovada' }),
+                contar('profiles', { ...soOng, homologacao_status: 'rejeitada' }),
                 contar('animais'), contar('animais', { status_posse: 'Disponível' }),
                 contar('animais', { status_posse: 'Adotado' }), contar('animais', { status_posse: 'Desaparecido' }),
                 contar('solicitacoes_adocao'), contar('solicitacoes_adocao', { status: 'pendente' }),
                 contar('vaquinhas', { ativa: true }), contar('vagas_voluntariado', { ativa: true }),
             ]);
             return res.json({
-                usuarios: { total, tutores, ongs, devs },
+                usuarios: { total, tutores, ongs, membros: cargoOngTodos - ongs, devs },
                 ongs: { pendentes: ongPend, aprovadas: ongAprov, rejeitadas: ongRej },
                 animais: { total: aniTotal, disponiveis: aniDisp, adotados: aniAdot, desaparecidos: aniDesap },
                 solicitacoes: { total: solTotal, pendentes: solPend },
