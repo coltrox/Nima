@@ -1,5 +1,6 @@
 // Vaquinhas (RF21): a ONG cadastra o PRÓPRIO PIX; o sistema só divulga (não gera nada).
 import supabaseAdmin from '../config/supabaseClient.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 export const VaquinhaController = {
     // ONG cria uma vaquinha colando o PIX dela própria
@@ -22,6 +23,14 @@ export const VaquinhaController = {
                 })
                 .select().single();
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'vaquinha.criar',
+                alvoTipo: 'vaquinha',
+                alvoId: data.id,
+                descricao: `criou a vaquinha "${data.titulo}"`
+            });
+
             return res.status(201).json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao criar vaquinha.', details: error.message });
@@ -92,6 +101,14 @@ export const VaquinhaController = {
             const { data, error } = await supabaseAdmin
                 .from('vaquinhas').update(patch).eq('id', id).select().single();
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'vaquinha.atualizar',
+                alvoTipo: 'vaquinha',
+                alvoId: data.id,
+                descricao: `atualizou a vaquinha "${data.titulo}"`
+            });
+
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao atualizar vaquinha.', details: error.message });

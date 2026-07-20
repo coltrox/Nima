@@ -20,7 +20,7 @@ export const verificarToken = async (req, res, next) => {
         // de permissão/homologação em tempo real (RF16).
         const { data: profile, error: profileError } = await supabaseAdmin
             .from('profiles')
-            .select('cargo, homologacao_status, ativo, ong_id')
+            .select('nome, cargo, homologacao_status, ativo, ong_id, permissoes')
             .eq('id', data.user.id)
             .single();
 
@@ -40,6 +40,10 @@ export const verificarToken = async (req, res, next) => {
         // Organização à qual a pessoa pertence: membro aponta pra ONG dona; dono/dev é ele mesmo.
         // Todo escopo de ONG (animais, tags, vaquinhas, vagas, candidaturas) usa req.ongId.
         req.ongId = profile.ong_id ?? data.user.id;
+        req.userNome = profile.nome;
+        // Permissões só valem para MEMBRO. A conta principal (ong_id null) manda em tudo.
+        req.ehDonoOng = !profile.ong_id;
+        req.permissoes = profile.permissoes ?? {};
 
         next();
     } catch (error) {
@@ -69,4 +73,20 @@ export const verificarOngAprovada = (req, res, next) => {
         });
     }
     next();
+};
+
+// Middleware 4: cobra uma permissão específica do membro da equipe.
+// Dev e conta principal da ONG passam direto — o dono nunca se tranca fora do
+// próprio painel. Esta é a trava que vale: esconder o botão no front é só conforto,
+// porque o membro consegue chamar a API direto.
+export const exigirPermissao = (chave) => {
+    return (req, res, next) => {
+        if (req.userCargo === 'desenvolvedor') return next();
+        if (req.ehDonoOng) return next();
+        if (req.permissoes && req.permissoes[chave] === true) return next();
+        return res.status(403).json({
+            message: "Você não tem permissão para esta ação. Fale com a conta principal da sua ONG.",
+            permissao: chave
+        });
+    };
 };

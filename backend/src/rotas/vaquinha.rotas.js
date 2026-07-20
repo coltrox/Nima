@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { VaquinhaController } from '../controladores/VaquinhaController.js';
-import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js';
+import { verificarToken, verificarCargo, exigirPermissao } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
 // ONG gerencia as próprias vaquinhas (cadastra o PIX dela)
-router.post('/vaquinhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VaquinhaController.criar);
-router.put('/vaquinhas/:id', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VaquinhaController.atualizar);
+const escritaVaquinhas = [verificarToken, verificarCargo(['ong', 'desenvolvedor']), exigirPermissao('vaquinhas')];
+router.post('/vaquinhas', escritaVaquinhas, VaquinhaController.criar);
+router.put('/vaquinhas/:id', escritaVaquinhas, VaquinhaController.atualizar);
 
 // ONG lista as próprias vaquinhas (antes de '/vaquinhas/:id' para não colidir)
 router.get('/vaquinhas/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VaquinhaController.listarMinhas);

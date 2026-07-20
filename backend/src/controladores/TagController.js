@@ -1,6 +1,7 @@
 // Smart Tag antiperda + ficha pública (RF14/RF17/RF18)
 import supabaseAdmin from '../config/supabaseClient.js';
 import { resolverContato } from '../servicos/contatoAnimal.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 const fichaPublica = (a) => a && {
     id: a.id, nome: a.nome, especie: a.especie, raca: a.raca, porte: a.porte,
@@ -86,6 +87,13 @@ export const TagController = {
             if (error) throw error;
             await supabaseAdmin.from('animais').update({ smart_tag_id: tag.codigo }).eq('id', animal_id);
 
+            await registrarAtividade(req, {
+                acao: 'tag.vincular',
+                alvoTipo: 'tag',
+                alvoId: id,
+                descricao: `vinculou a Patinha ${tag.codigo} a um pet`
+            });
+
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao vincular Patinha.', details: error.message });
@@ -109,6 +117,14 @@ export const TagController = {
             const { data, error } = await supabaseAdmin
                 .from('tags').update({ animal_id: null }).eq('id', id).select().single();
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'tag.desvincular',
+                alvoTipo: 'tag',
+                alvoId: id,
+                descricao: `desvinculou a Patinha ${tag.codigo}`
+            });
+
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao desvincular Patinha.', details: error.message });

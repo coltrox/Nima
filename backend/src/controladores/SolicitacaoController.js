@@ -1,5 +1,6 @@
 // Solicitações de adoção (RF07/RF08/RF10)
 import supabaseAdmin from '../config/supabaseClient.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 export const SolicitacaoController = {
     // RF07: tutor solicita adoção — o dossiê (questionário + parecer da IA) é anexado via tutor_id
@@ -140,6 +141,15 @@ export const SolicitacaoController = {
                     .eq('status', 'pendente')
                     .neq('id', id);
             }
+
+            const { data: pet } = await supabaseAdmin
+                .from('animais').select('nome').eq('id', sol.animal_id).maybeSingle();
+            await registrarAtividade(req, {
+                acao: status === 'aprovada' ? 'solicitacao.aprovar' : 'solicitacao.recusar',
+                alvoTipo: 'solicitacao',
+                alvoId: id,
+                descricao: `${status === 'aprovada' ? 'aprovou' : 'recusou'} a adoção de ${pet?.nome ?? 'um pet'}`
+            });
 
             return res.json({ message: `Solicitação ${status}.`, solicitacao: atualizada });
         } catch (error) {

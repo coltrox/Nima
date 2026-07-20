@@ -176,7 +176,7 @@ export const AuthController = {
 
             const { data: profile, error: profileError } = await supabaseAdmin
                 .from('profiles')
-                .select('nome, cpf, cargo, homologacao_status, homologacao_motivo, ativo')
+                .select('nome, cpf, cargo, homologacao_status, homologacao_motivo, ativo, ong_id, permissoes')
                 .eq('id', data.user.id)
                 .single();
 
@@ -209,7 +209,10 @@ export const AuthController = {
                     id: data.user.id,
                     nome: profile.nome,
                     email: data.user.email,
-                    cargo: profile.cargo
+                    cargo: profile.cargo,
+                    // O front usa isto para montar a sidebar; a trava real é no backend.
+                    dono: !profile.ong_id,
+                    permissoes: profile.permissoes ?? {}
                 }
             });
         } catch (error) {

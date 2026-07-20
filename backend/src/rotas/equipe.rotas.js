@@ -10,5 +10,6 @@ const soOng = [verificarToken, verificarCargo(['ong', 'desenvolvedor'])];
 router.get('/ong/equipe', soOng, EquipeController.listar);
 router.post('/ong/equipe', soOng, EquipeController.criar);
 router.patch('/ong/equipe/:id/ativo', soOng, EquipeController.setAtivo);
+router.patch('/ong/equipe/:id/permissoes', soOng, EquipeController.setPermissoes);
 
 export default router;

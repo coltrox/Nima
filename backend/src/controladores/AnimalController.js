@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import supabaseAdmin from '../config/supabaseClient.js';
 import { recomendarAnimais } from '../servicos/recomendacaoService.js';
 import { resolverContato } from '../servicos/contatoAnimal.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 const mapAnimal = (row) => row && {
     id: row.id,
@@ -61,6 +62,13 @@ export const AnimalController = {
                 .single();
 
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'animal.criar',
+                alvoTipo: 'animal',
+                alvoId: data.id,
+                descricao: `cadastrou o pet ${data.nome}`
+            });
 
             return res.status(201).json(mapAnimal(data));
         } catch (error) {
@@ -150,11 +158,19 @@ export const AnimalController = {
                 .from('animais')
                 .update({ prontuario_vacinas })
                 .eq('id', id)
+                .eq('ong_id', req.ongId)
                 .select()
                 .maybeSingle();
 
             if (error) throw error;
             if (!data) return res.status(404).json({ error: 'Animal não encontrado.' });
+
+            await registrarAtividade(req, {
+                acao: 'animal.vacinas',
+                alvoTipo: 'animal',
+                alvoId: id,
+                descricao: `atualizou a carteira de vacinação de ${data.nome}`
+            });
 
             return res.status(200).json({ message: 'Prontuário vacinal atualizado com sucesso.', animal: mapAnimal(data) });
         } catch (error) {
@@ -187,11 +203,19 @@ export const AnimalController = {
                 .from('animais')
                 .update({ smart_tag_id })
                 .eq('id', id)
+                .eq('ong_id', req.ongId)
                 .select()
                 .maybeSingle();
 
             if (error) throw error;
             if (!data) return res.status(404).json({ error: 'Animal não encontrado.' });
+
+            await registrarAtividade(req, {
+                acao: 'animal.smarttag',
+                alvoTipo: 'animal',
+                alvoId: id,
+                descricao: `vinculou uma Patinha a ${data.nome}`
+            });
 
             return res.status(200).json({ message: 'Smart Tag vinculada com sucesso.', animal: mapAnimal(data) });
         } catch (error) {
@@ -209,11 +233,19 @@ export const AnimalController = {
                 .from('animais')
                 .update({ status_posse })
                 .eq('id', id)
+                .eq('ong_id', req.ongId)
                 .select()
                 .maybeSingle();
 
             if (error) throw error;
             if (!data) return res.status(404).json({ error: 'Animal não encontrado.' });
+
+            await registrarAtividade(req, {
+                acao: 'animal.status',
+                alvoTipo: 'animal',
+                alvoId: id,
+                descricao: `mudou o status de ${data.nome} para ${data.status_posse}`
+            });
 
             return res.status(200).json({ message: 'Status do animal updated com sucesso.', animal: mapAnimal(data) });
         } catch (error) {
@@ -298,6 +330,13 @@ export const AnimalController = {
                 .from('animais').update(patch).eq('id', id).select().single();
             if (error) throw error;
 
+            await registrarAtividade(req, {
+                acao: 'animal.dono',
+                alvoTipo: 'animal',
+                alvoId: id,
+                descricao: `atualizou o contato do dono de ${data.nome}`
+            });
+
             return res.json({ message: 'Contato do dono atualizado.', animal: mapAnimal(data) });
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao atualizar contato do dono.', details: error.message });
@@ -309,7 +348,7 @@ export const AnimalController = {
         try {
             const { id } = req.params;
             const { data: animal, error: aErr } = await supabaseAdmin
-                .from('animais').select('id, ong_id').eq('id', id).maybeSingle();
+                .from('animais').select('id, ong_id, nome').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
             if (animal.ong_id !== req.ongId) {
@@ -323,6 +362,14 @@ export const AnimalController = {
 
             const { error } = await supabaseAdmin.from('animais').delete().eq('id', id);
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'animal.remover',
+                alvoTipo: 'animal',
+                alvoId: id,
+                descricao: `excluiu o pet ${animal.nome ?? id}`
+            });
+
             return res.json({ message: 'Animal removido.' });
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao remover animal.', details: error.message });

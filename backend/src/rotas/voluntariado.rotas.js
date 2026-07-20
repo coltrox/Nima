@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { VoluntariadoController } from '../controladores/VoluntariadoController.js';
-import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js';
+import { verificarToken, verificarCargo, exigirPermissao } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
 // ONG gerencia vagas e vê candidatos
-router.post('/vagas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.criarVaga);
+router.post('/vagas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), exigirPermissao('vagas'), VoluntariadoController.criarVaga);
 router.get('/vagas/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.listarMinhasVagas);
 router.get('/vagas/inscricoes', verificarToken, verificarCargo(['ong', 'desenvolvedor']), VoluntariadoController.inscricoesDaOng);
 

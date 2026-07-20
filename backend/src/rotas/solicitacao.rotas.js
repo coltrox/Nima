@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { SolicitacaoController } from '../controladores/SolicitacaoController.js';
-import { verificarToken, verificarCargo } from '../middlewares/authMiddleware.js';
+import { verificarToken, verificarCargo, exigirPermissao } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
@@ -10,6 +10,7 @@ router.get('/solicitacoes/minhas', verificarToken, SolicitacaoController.listarM
 
 // ONG/desenvolvedor: triagem (com dossiê + IA) e decisão
 router.get('/solicitacoes', verificarToken, verificarCargo(['ong', 'desenvolvedor']), SolicitacaoController.listarDaOng);
-router.put('/solicitacoes/:id', verificarToken, verificarCargo(['ong', 'desenvolvedor']), SolicitacaoController.decidir);
+// Ler o dossiê é liberado a todo membro; DECIDIR é que exige permissão.
+router.put('/solicitacoes/:id', verificarToken, verificarCargo(['ong', 'desenvolvedor']), exigirPermissao('candidaturas'), SolicitacaoController.decidir);
 
 export default router;

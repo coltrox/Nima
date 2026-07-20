@@ -1,6 +1,8 @@
 // Equipe da ONG: a própria ONG gerencia quem tem acesso ao painel dela.
 // Tudo escopado por req.ongId (a organização da pessoa logada) — nunca pelo body.
 import supabaseAdmin from '../config/supabaseClient.js';
+import { sanitizarPermissoes } from '../servicos/permissoes.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 const mapMembro = (row, ongId) => row && {
     id: row.id,
@@ -10,6 +12,8 @@ const mapMembro = (row, ongId) => row && {
     ativo: row.ativo,
     // O dono é o perfil da própria ONG (ong_id null); os demais são membros.
     dono: row.id === ongId,
+    // O dono manda em tudo; o objeto só descreve o que foi concedido a um membro.
+    permissoes: row.permissoes ?? {},
     created_at: row.created_at
 };
 
@@ -20,7 +24,7 @@ export const EquipeController = {
             const ongId = req.ongId;
             const { data, error } = await supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, telefone, ativo, ong_id, created_at')
+                .select('id, nome, email, telefone, ativo, ong_id, permissoes, created_at')
                 .or(`id.eq.${ongId},ong_id.eq.${ongId}`)
                 .order('created_at', { ascending: true });
             if (error) throw error;
@@ -34,7 +38,7 @@ export const EquipeController = {
     async criar(req, res) {
         try {
             const ongId = req.ongId;
-            const { nome, email, senha, telefone } = req.body;
+            const { nome, email, senha, telefone, permissoes } = req.body;
 
             if (!nome || !email || !senha) {
                 return res.status(400).json({ error: 'Nome, e-mail e senha são obrigatórios.' });
@@ -73,9 +77,10 @@ export const EquipeController = {
                     ong_id: ongId,
                     homologacao_status: ong.homologacao_status ?? 'aprovada',
                     ativo: true,
-                    telefone: telefone ?? null
+                    telefone: telefone ?? null,
+                    permissoes: sanitizarPermissoes(permissoes)
                 })
-                .select('id, nome, email, telefone, ativo, ong_id, created_at')
+                .select('id, nome, email, telefone, ativo, ong_id, permissoes, created_at')
                 .single();
 
             if (error) {
@@ -83,6 +88,13 @@ export const EquipeController = {
                 if (error.code === '23505') return res.status(400).json({ error: 'E-mail já cadastrado.' });
                 throw error;
             }
+
+            await registrarAtividade(req, {
+                acao: 'equipe.criar',
+                alvoTipo: 'membro',
+                alvoId: data.id,
+                descricao: `adicionou ${data.nome} à equipe`
+            });
 
             return res.status(201).json(mapMembro(data, ongId));
         } catch (error) {
@@ -116,12 +128,60 @@ export const EquipeController = {
 
             const { data, error } = await supabaseAdmin
                 .from('profiles').update({ ativo }).eq('id', id)
-                .select('id, nome, email, telefone, ativo, ong_id, created_at').single();
+                .select('id, nome, email, telefone, ativo, ong_id, permissoes, created_at').single();
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: ativo ? 'equipe.reativar' : 'equipe.suspender',
+                alvoTipo: 'membro',
+                alvoId: id,
+                descricao: `${ativo ? 'reativou' : 'suspendeu'} o acesso de ${data.nome}`
+            });
 
             return res.json(mapMembro(data, ongId));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao atualizar o membro.', details: error.message });
+        }
+    },
+
+    // Só a conta principal concede/retira permissões, e só de membros da própria ONG.
+    async setPermissoes(req, res) {
+        try {
+            const ongId = req.ongId;
+            const { id } = req.params;
+            const { permissoes } = req.body;
+
+            if (req.userCargo !== 'desenvolvedor' && !req.ehDonoOng) {
+                return res.status(403).json({ error: 'Apenas a conta principal da ONG define permissões.' });
+            }
+            if (id === ongId) {
+                return res.status(400).json({ error: 'A conta principal já tem acesso total.' });
+            }
+
+            const { data: alvo, error: aErr } = await supabaseAdmin
+                .from('profiles').select('id, ong_id').eq('id', id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!alvo || alvo.ong_id !== ongId) {
+                return res.status(404).json({ error: 'Membro não encontrado na sua equipe.' });
+            }
+
+            const limpas = sanitizarPermissoes(permissoes);
+            const { data, error } = await supabaseAdmin
+                .from('profiles').update({ permissoes: limpas }).eq('id', id)
+                .select('id, nome, email, telefone, ativo, ong_id, permissoes, created_at').single();
+            if (error) throw error;
+
+            const concedidas = Object.keys(limpas);
+            await registrarAtividade(req, {
+                acao: 'equipe.permissoes',
+                alvoTipo: 'membro',
+                alvoId: id,
+                descricao: `alterou as permissões de ${data.nome} para ${concedidas.length ? concedidas.join(', ') : 'somente leitura'}`
+            });
+
+            return res.json(mapMembro(data, ongId));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao atualizar permissões.', details: error.message });
         }
     }
 };

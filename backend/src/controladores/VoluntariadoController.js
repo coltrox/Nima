@@ -1,5 +1,6 @@
 // Voluntariado (RF22): ONG publica vagas, usuários se inscrevem, ONG vê candidatos
 import supabaseAdmin from '../config/supabaseClient.js';
+import { registrarAtividade } from '../servicos/registrarAtividade.js';
 
 export const VoluntariadoController = {
     // ONG cria uma vaga de voluntariado
@@ -13,6 +14,14 @@ export const VoluntariadoController = {
                 .insert({ ong_id: req.ongId, titulo, descricao: descricao ?? null })
                 .select().single();
             if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'vaga.criar',
+                alvoTipo: 'vaga',
+                alvoId: data.id,
+                descricao: `abriu a vaga de voluntariado "${data.titulo}"`
+            });
+
             return res.status(201).json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao criar vaga.', details: error.message });
