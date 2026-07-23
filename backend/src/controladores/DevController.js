@@ -350,22 +350,38 @@ export const DevController = {
         try {
             const { id: ongId } = req.params;
             const quantidade = parseInt(req.body.quantidade, 10);
-            const prefixo = String(req.body.prefixo || 'NIMA-').trim();
 
             if (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 500) {
                 return res.status(400).json({ message: "Quantidade deve ser um número entre 0 e 500." });
             }
 
             const { data: ong, error: ongErr } = await supabaseAdmin
-                .from('profiles').select('id, cargo, slug, ong_id').eq('id', ongId).maybeSingle();
+                .from('profiles').select('id, cargo, slug, ong_id, prefixo_tag').eq('id', ongId).maybeSingle();
             if (ongErr) throw ongErr;
             // Estoque de Patinhas é da INSTITUIÇÃO (ong_id nulo), não de membro.
             if (!ong || ong.cargo !== 'ong' || ong.ong_id) {
                 return res.status(404).json({ message: "ONG não encontrada." });
             }
 
+            // Prefixo do código (migração 018). Fica GRAVADO na ONG: se viesse
+            // só no body, mexer na quantidade sem reenviá-lo criaria códigos
+            // com prefixo diferente dentro do mesmo estoque.
+            let prefixo = ong.prefixo_tag || 'NIMA';
+            if (req.body.prefixo !== undefined) {
+                const bruto = String(req.body.prefixo).trim().replace(/-+$/, '');
+                if (!/^[A-Za-z0-9]{2,12}$/.test(bruto)) {
+                    return res.status(400).json({
+                        message: "O prefixo deve ter de 2 a 12 letras ou números, sem espaços (ex.: NIMA, PATAS).",
+                    });
+                }
+                prefixo = bruto.toUpperCase();
+                if (prefixo !== ong.prefixo_tag) {
+                    await supabaseAdmin.from('profiles').update({ prefixo_tag: prefixo }).eq('id', ongId);
+                }
+            }
+
             const { data: atuais, error: listErr } = await supabaseAdmin
-                .from('tags').select('id, numero, codigo, animal_id')
+                .from('tags').select('id, numero, codigo, animal_id, tutor_id, reservado_para')
                 .eq('ong_id', ongId).order('numero', { ascending: true });
             if (listErr) throw listErr;
 
@@ -379,7 +395,7 @@ export const DevController = {
                     novas.push({
                         ong_id: ongId,
                         numero: n,
-                        codigo: `${prefixo}${String(n).padStart(4, '0')}`,
+                        codigo: `${prefixo}-${String(n).padStart(4, '0')}`,
                     });
                 }
                 const { error } = await supabaseAdmin.from('tags').insert(novas);
@@ -387,12 +403,24 @@ export const DevController = {
                 criadas = novas.length;
             } else if (quantidade < total) {
                 const excedentes = (atuais || []).filter((t) => t.numero > quantidade);
-                const emUso = excedentes.filter((t) => t.animal_id);
+
+                // Uma Patinha some do banco, mas NÃO some do mundo. Se ela está
+                // na coleira de um pet, entregue a um tutor ou prometida a
+                // alguém, apagar quebraria o link impresso na tag física.
+                // Desde a 018 "em uso" inclui as que já saíram da posse da ONG.
+                const emUso = excedentes.filter((t) => t.animal_id || t.tutor_id || t.reservado_para);
 
                 if (emUso.length) {
+                    const motivo = (t) => (
+                        t.tutor_id ? 'já entregue a um tutor'
+                            : t.reservado_para ? 'reservada para um tutor'
+                                : 'vinculada a um pet'
+                    );
                     return res.status(409).json({
-                        message: `Não dá para reduzir para ${quantidade}: ${emUso.length} Patinha(s) nessa faixa ainda estão vinculadas a um pet. Desvincule antes.`,
-                        bloqueadas: emUso.map((t) => ({ id: t.id, codigo: t.codigo, numero: t.numero })),
+                        message: `Não dá para reduzir para ${quantidade}: ${emUso.length} Patinha(s) nessa faixa ainda estão em uso.`,
+                        bloqueadas: emUso.map((t) => ({
+                            id: t.id, codigo: t.codigo, numero: t.numero, motivo: motivo(t),
+                        })),
                     });
                 }
 
@@ -411,6 +439,7 @@ export const DevController = {
                 criadas,
                 removidas,
                 slug: ong.slug,
+                prefixo,
                 tags: finais || [],
             });
         } catch (error) {

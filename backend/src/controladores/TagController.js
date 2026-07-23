@@ -67,18 +67,206 @@ export const TagController = {
         }
     },
 
-    // Lista as Patinhas da ONG (com o pet vinculado, se houver).
+    // Lista as Patinhas EMITIDAS pela ONG (com o pet e o dono, se houver).
+    //
+    // Desde a 018 `ong_id` significa "quem emitiu", não "de quem é": uma tag já
+    // entregue continua aparecendo aqui, agora com `tutor` preenchido. A ONG
+    // precisa disso — foi ela que gravou aquele código naquele objeto.
     async listarMinhas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
                 .from('tags')
-                .select('*, animal:animais(id, nome, especie, status_posse)')
+                .select(
+                    '*, animal:animais(id, nome, especie, status_posse), '
+                    + 'tutor:profiles!tags_tutor_id_fkey(id, nome, email), '
+                    + 'reservada:profiles!tags_reservado_para_fkey(id, nome, email)'
+                )
                 .eq('ong_id', req.ongId)
-                .order('created_at', { ascending: false });
+                .order('numero', { ascending: true });
             if (error) throw error;
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao listar Patinhas.', details: error.message });
+        }
+    },
+
+    /**
+     * A ONG reserva uma Patinha para um tutor (migração 018).
+     *
+     * É a metade "intenção de quem entrega" do resgate. A outra metade é o
+     * tutor saber o código. Sem as duas, qualquer pessoa viraria dona de
+     * qualquer Patinha: os códigos são sequenciais (NIMA-0001, 0002…).
+     */
+    async reservar(req, res) {
+        try {
+            const { id } = req.params;
+            const { tutor_id, email } = req.body;
+
+            if (!tutor_id && !email) {
+                return res.status(400).json({ error: 'Informe o tutor (tutor_id ou email).' });
+            }
+
+            const { data: tag, error: tErr } = await supabaseAdmin
+                .from('tags').select('id, ong_id, codigo, tutor_id').eq('id', id).maybeSingle();
+            if (tErr) throw tErr;
+            if (!tag) return res.status(404).json({ error: 'Patinha não encontrada.' });
+            if (tag.ong_id !== req.ongId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
+            if (tag.tutor_id) {
+                return res.status(409).json({ error: `A Patinha ${tag.codigo} já foi entregue e tem dono.` });
+            }
+
+            const consulta = supabaseAdmin.from('profiles').select('id, nome, email, cargo');
+            const { data: tutor, error: uErr } = await (tutor_id
+                ? consulta.eq('id', tutor_id)
+                : consulta.eq('email', String(email).trim().toLowerCase())).maybeSingle();
+            if (uErr) throw uErr;
+            if (!tutor) return res.status(404).json({ error: 'Tutor não encontrado.' });
+            if (tutor.cargo !== 'usuario') {
+                return res.status(400).json({ error: 'A Patinha é entregue a um tutor, não a uma conta de ONG ou do dev.' });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('tags').update({ reservado_para: tutor.id }).eq('id', id)
+                .select('*, reservada:profiles!tags_reservado_para_fkey(id, nome, email)').single();
+            if (error) throw error;
+
+            await registrarAtividade(req, {
+                acao: 'tag.reservar',
+                alvoTipo: 'tag',
+                alvoId: id,
+                descricao: `reservou a Patinha ${tag.codigo} para ${tutor.nome}`,
+            });
+
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao reservar a Patinha.', details: error.message });
+        }
+    },
+
+    /** Desfaz a reserva (a entrega não aconteceu, o tutor desistiu, etc). */
+    async cancelarReserva(req, res) {
+        try {
+            const { id } = req.params;
+
+            const { data: tag, error: tErr } = await supabaseAdmin
+                .from('tags').select('id, ong_id, codigo, tutor_id').eq('id', id).maybeSingle();
+            if (tErr) throw tErr;
+            if (!tag) return res.status(404).json({ error: 'Patinha não encontrada.' });
+            if (tag.ong_id !== req.ongId) return res.status(403).json({ error: 'Esta Patinha não é da sua ONG.' });
+            if (tag.tutor_id) {
+                return res.status(409).json({
+                    error: `A Patinha ${tag.codigo} já tem dono. Cancelar a reserva não desfaz uma entrega.`,
+                });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('tags').update({ reservado_para: null }).eq('id', id).select().single();
+            if (error) throw error;
+            return res.json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao cancelar a reserva.', details: error.message });
+        }
+    },
+
+    // ---------------------------------------------------------------- TUTOR
+
+    /** Patinhas que são do tutor logado. */
+    async minhasPatinhas(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('tags')
+                .select(
+                    '*, animal:animais(id, nome, especie, fotos), '
+                    + 'ong:profiles!tags_ong_id_fkey(id, nome, slug)'
+                )
+                .eq('tutor_id', req.userId)
+                .order('recebida_em', { ascending: false });
+            if (error) throw error;
+
+            // O link público é sempre /tag/<slug>/<codigo>: o código é único
+            // por ONG desde a 015, e a ONG emissora não muda com a posse.
+            return res.json((data || []).map((t) => ({
+                ...t,
+                url_publica: t.ong?.slug ? `/tag/${t.ong.slug}/${t.codigo}` : `/tag/${t.codigo}`,
+            })));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar suas Patinhas.', details: error.message });
+        }
+    },
+
+    /**
+     * O tutor digita o código da Patinha que recebeu e ela passa para a posse
+     * dele (migração 018).
+     *
+     * A tag PRECISA estar reservada para ele. Sem essa checagem, adivinhar
+     * "NIMA-0002" seria o bastante para roubar a Patinha do vizinho.
+     */
+    async resgatar(req, res) {
+        try {
+            const codigo = String(req.body.codigo || '').trim();
+            const { ongSlug } = req.body;
+            if (!codigo) return res.status(400).json({ error: 'Digite o código da Patinha.' });
+
+            let consulta = supabaseAdmin
+                .from('tags').select('id, codigo, ong_id, tutor_id, reservado_para').eq('codigo', codigo);
+
+            if (ongSlug) {
+                const { data: ong } = await supabaseAdmin
+                    .from('profiles').select('id').eq('slug', ongSlug).maybeSingle();
+                if (!ong) return res.status(404).json({ error: 'ONG não encontrada.' });
+                consulta = consulta.eq('ong_id', ong.id);
+            }
+
+            const { data: encontradas, error: bErr } = await consulta;
+            if (bErr) throw bErr;
+
+            // Mesmo caso do lerTag: sem slug, o código pode existir em mais de
+            // uma ONG. Aqui dá para desempatar pela reserva — se só uma delas
+            // está reservada para quem pediu, é essa.
+            let candidatas = encontradas || [];
+            if (candidatas.length > 1) {
+                const minhas = candidatas.filter((t) => t.reservado_para === req.userId);
+                if (minhas.length === 1) candidatas = minhas;
+                else {
+                    return res.status(409).json({
+                        error: 'Este código existe em mais de uma ONG. Informe qual ONG entregou a Patinha.',
+                    });
+                }
+            }
+
+            const tag = candidatas[0] ?? null;
+            if (!tag) return res.status(404).json({ error: 'Não encontramos uma Patinha com esse código.' });
+
+            if (tag.tutor_id === req.userId) {
+                return res.status(409).json({ error: 'Esta Patinha já é sua.' });
+            }
+            if (tag.tutor_id) {
+                return res.status(409).json({ error: 'Esta Patinha já tem dono.' });
+            }
+            if (tag.reservado_para !== req.userId) {
+                // Mensagem propositalmente igual para "não reservada" e
+                // "reservada para outro": não é da conta de quem tenta.
+                return res.status(403).json({
+                    error: 'Esta Patinha não está reservada para você. Peça à ONG que a reserve no nome da sua conta.',
+                });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('tags')
+                .update({ tutor_id: req.userId, reservado_para: null, recebida_em: new Date().toISOString() })
+                .eq('id', tag.id)
+                // Corrida entre dois cliques: só resgata quem ainda estava reservado.
+                .eq('reservado_para', req.userId)
+                .select('*, ong:profiles!tags_ong_id_fkey(id, nome, slug)')
+                .maybeSingle();
+            if (error) throw error;
+            if (!data) {
+                return res.status(409).json({ error: 'Esta Patinha acabou de mudar de situação. Recarregue e tente de novo.' });
+            }
+
+            return res.json({ message: `Patinha ${data.codigo} é sua!`, tag: data });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao resgatar a Patinha.', details: error.message });
         }
     },
 

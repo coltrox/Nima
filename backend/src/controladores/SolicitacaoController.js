@@ -150,6 +150,23 @@ export const SolicitacaoController = {
                     })
                     .eq('id', sol.animal_id);
 
+                // A PATINHA VAI JUNTO (migração 018). Se o pet já usava uma tag,
+                // ela está fisicamente na coleira dele e sai da ONG com o animal.
+                // Deixá-la com a ONG faria o dono do objeto e o dono do pet
+                // serem pessoas diferentes.
+                //
+                // Não passa pelo resgate por código: aqui não há dúvida de
+                // intenção nem de posse — a ONG entregou o animal com a tag.
+                await supabaseAdmin
+                    .from('tags')
+                    .update({
+                        tutor_id: sol.tutor_id,
+                        reservado_para: null,
+                        recebida_em: new Date().toISOString(),
+                    })
+                    .eq('animal_id', sol.animal_id)
+                    .is('tutor_id', null);
+
                 // Recusa automaticamente as outras solicitações pendentes do mesmo animal
                 await supabaseAdmin
                     .from('solicitacoes_adocao')

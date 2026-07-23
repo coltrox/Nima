@@ -20,11 +20,20 @@ router.post('/tag/:ongSlug/:smart_tag_id/leitura', TagController.lerTag);   // c
 router.get('/tag/:ongSlug/:smart_tag_id', TagController.lerTag);            // leitura simples
 router.get('/tag/:smart_tag_id', TagController.lerTag);                     // legado, leitura simples
 
-// Patinhas da ONG: ela NÃO cria/exclui (isso é do dev) — só lista e relaciona/tira
+// Patinhas da ONG: ela NÃO cria/exclui (isso é do dev) — só lista, relaciona
+// e entrega. Desde a 018 `tags.ong_id` é a ONG EMISSORA: a tag continua
+// listada aqui depois de entregue, agora com o tutor dono ao lado.
 const soOng = [verificarToken, verificarCargo(['ong', 'desenvolvedor'])];
 router.get('/tags/minhas', soOng, TagController.listarMinhas);
 router.put('/tags/:id/vincular', [...soOng, exigirPermissao('patinhas')], TagController.vincular);
 router.put('/tags/:id/desvincular', [...soOng, exigirPermissao('patinhas')], TagController.desvincular);
+// Reservar é a autorização de entrega: sem ela o resgate por código é recusado.
+router.put('/tags/:id/reservar', [...soOng, exigirPermissao('patinhas')], TagController.reservar);
+router.delete('/tags/:id/reserva', [...soOng, exigirPermissao('patinhas')], TagController.cancelarReserva);
+
+// Patinhas do TUTOR (migração 018): as que já são dele, e o resgate por código.
+router.get('/patinhas/minhas', verificarToken, TagController.minhasPatinhas);
+router.post('/patinhas/resgatar', verificarToken, TagController.resgatar);
 
 // Histórico de leituras (dono/ONG) — RF18
 router.get('/animais/:id/leituras', verificarToken, verificarCargo(['ong', 'desenvolvedor']), TagController.historico);
