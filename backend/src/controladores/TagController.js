@@ -14,12 +14,31 @@ export const TagController = {
     // Aceita GET (leitura simples) e POST (com { latitude, longitude } capturados pelo navegador).
     async lerTag(req, res) {
         try {
-            const { smart_tag_id } = req.params; // é o código da Patinha
+            const { smart_tag_id, ongSlug } = req.params; // smart_tag_id é o código da Patinha
             const { latitude, longitude } = req.body || {};
 
-            // Fonte da verdade do vínculo: tabela `tags`. Fallback legado por animais.smart_tag_id.
-            const { data: tag } = await supabaseAdmin
-                .from('tags').select('animal_id').eq('codigo', smart_tag_id).maybeSingle();
+            // Desde a migração 015 o código é único POR ONG, não globalmente:
+            // /tag/<slug>/<codigo>. Com o slug, a busca é exata. Sem ele (link
+            // antigo), só resolve se o código existir em uma única ONG.
+            let consultaTag = supabaseAdmin.from('tags').select('animal_id, ong_id').eq('codigo', smart_tag_id);
+
+            if (ongSlug) {
+                const { data: ong } = await supabaseAdmin
+                    .from('profiles').select('id').eq('slug', ongSlug).maybeSingle();
+                if (!ong) return res.status(404).json({ error: 'ONG não encontrada.' });
+                consultaTag = consultaTag.eq('ong_id', ong.id);
+            }
+
+            const { data: encontradas, error: tagErr } = await consultaTag;
+            if (tagErr) throw tagErr;
+
+            if (!ongSlug && (encontradas || []).length > 1) {
+                return res.status(409).json({
+                    error: 'Este código existe em mais de uma ONG. Use o link completo da Patinha, com o código da ONG.',
+                });
+            }
+
+            const tag = (encontradas || [])[0] ?? null;
             if (tag && !tag.animal_id) {
                 return res.status(404).json({ error: 'Patinha ainda não vinculada a um pet.' });
             }
@@ -137,11 +156,18 @@ export const TagController = {
             const { id } = req.params; // animal id
 
             const { data: animal, error: aErr } = await supabaseAdmin
-                .from('animais').select('ong_id').eq('id', id).maybeSingle();
+                .from('animais').select('ong_id, tutor_id').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
-            if (req.userCargo === 'ong' && animal.ong_id !== req.ongId) {
-                return res.status(403).json({ error: 'Este animal não pertence à sua ONG.' });
+
+            // Quem pode ver o histórico: o dev, a ONG dona, ou o tutor dono do pet.
+            // (Antes a rota era fechada para tutor, o que deixava o app sem as
+            // leituras do próprio animal.)
+            const ehDev = req.userCargo === 'desenvolvedor';
+            const ehOngDona = animal.ong_id && animal.ong_id === req.ongId;
+            const ehTutorDono = animal.tutor_id && animal.tutor_id === req.userId;
+            if (!ehDev && !ehOngDona && !ehTutorDono) {
+                return res.status(403).json({ error: 'Você não tem acesso ao histórico deste animal.' });
             }
 
             const { data, error } = await supabaseAdmin

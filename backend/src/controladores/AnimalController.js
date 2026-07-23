@@ -18,6 +18,7 @@ const mapAnimal = (row) => row && {
     status_posse: row.status_posse,
     smart_tag_id: row.smart_tag_id,
     ong_id: row.ong_id,
+    tutor_id: row.tutor_id ?? null,
     dono_nome: row.dono_nome ?? null,
     dono_telefone: row.dono_telefone ?? null,
     dono_whatsapp: row.dono_whatsapp ?? null,
@@ -76,14 +77,110 @@ export const AnimalController = {
         }
     },
 
-    // Listagem Geral (usada para alimentar o feed do Adotante)
+    // Listagem Geral (usada para alimentar o feed do Adotante).
+    // Pet de tutor (ong_id null) fica de fora: é animal particular, não está para adoção.
     async listarTodos(req, res) {
         try {
-            const { data, error } = await supabaseAdmin.from('animais').select('*');
+            const { data, error } = await supabaseAdmin
+                .from('animais').select('*').not('ong_id', 'is', null);
             if (error) throw error;
             return res.status(200).json(data.map(mapAnimal));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao buscar animais.', details: error.message });
+        }
+    },
+
+    // ---------------------------------------------------------------- PET DO TUTOR
+    // O tutor registra o próprio animal pelo app. O dono é sempre o token
+    // (tutor_id), nunca o corpo da requisição — e ong_id fica null, o que o
+    // CHECK animais_dono_unico garante ser a única outra combinação válida.
+    async cadastrarMeu(req, res) {
+        try {
+            const { nome, especie, raca, porte, idade, temperamento, fotos } = req.body;
+
+            if (!nome || !especie) {
+                return res.status(400).json({ error: 'Nome e espécie são obrigatórios.' });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('animais')
+                .insert({
+                    nome,
+                    especie,
+                    // A ONG preenche tudo no painel; o tutor não deveria travar num
+                    // formulário longo, então o que ele não souber vira 'Não informado'
+                    // (as colunas são NOT NULL desde a 001).
+                    raca: raca || 'Não informado',
+                    porte: porte || 'Médio',
+                    idade: idade || 'Não informado',
+                    temperamento: temperamento || 'Não informado',
+                    fotos: Array.isArray(fotos) ? fotos : [],
+                    ong_id: null,
+                    tutor_id: req.userId,
+                    // Pet particular nasce como "Adotado": já tem dono, não entra em vitrine.
+                    status_posse: 'Adotado',
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return res.status(201).json(mapAnimal(data));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao cadastrar seu pet.', details: error.message });
+        }
+    },
+
+    // Pets que o tutor registrou. Os que ele ADOTOU vêm por /solicitacoes/minhas —
+    // a tela junta as duas listas.
+    async listarMeus(req, res) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('animais').select('*').eq('tutor_id', req.userId)
+                .order('created_at', { ascending: false });
+            if (error) throw error;
+            return res.status(200).json(data.map(mapAnimal));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao buscar seus pets.', details: error.message });
+        }
+    },
+
+    async atualizarMeu(req, res) {
+        try {
+            const { id } = req.params;
+            const patch = {};
+            for (const campo of ['nome', 'especie', 'raca', 'porte', 'idade', 'temperamento', 'fotos', 'status_posse']) {
+                if (req.body[campo] !== undefined) patch[campo] = req.body[campo];
+            }
+            if (Object.keys(patch).length === 0) {
+                return res.status(400).json({ error: 'Nenhum campo para atualizar.' });
+            }
+
+            const { data, error } = await supabaseAdmin
+                .from('animais').update(patch)
+                .eq('id', id).eq('tutor_id', req.userId)   // escopo: só o próprio pet
+                .select().maybeSingle();
+
+            if (error) throw error;
+            if (!data) return res.status(404).json({ error: 'Pet não encontrado.' });
+            return res.status(200).json(mapAnimal(data));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao atualizar seu pet.', details: error.message });
+        }
+    },
+
+    async removerMeu(req, res) {
+        try {
+            const { id } = req.params;
+            const { data, error } = await supabaseAdmin
+                .from('animais').delete()
+                .eq('id', id).eq('tutor_id', req.userId)
+                .select().maybeSingle();
+
+            if (error) throw error;
+            if (!data) return res.status(404).json({ error: 'Pet não encontrado.' });
+            return res.json({ message: 'Pet removido.' });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao remover seu pet.', details: error.message });
         }
     },
 

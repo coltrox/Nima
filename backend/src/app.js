@@ -13,6 +13,7 @@ import vaquinhaRotas from './rotas/vaquinha.rotas.js';
 import devRotas from './rotas/dev.rotas.js';
 import equipeRotas from './rotas/equipe.rotas.js';
 import atividadeRotas from './rotas/atividade.rotas.js';
+import guiaRotas from './rotas/guia.rotas.js';
 
 const app = express();
 
@@ -48,6 +49,9 @@ app.use('/api', vaquinhaRotas);
 // 4.1 Equipe: a própria ONG gerencia quem acessa o painel dela (/api/ong/equipe)
 app.use('/api', equipeRotas);
 app.use('/api', atividadeRotas);
+
+// 4.2 Guias de cuidado: o app lê (/api/guias), o dev cadastra (/api/dev/guias)
+app.use('/api', guiaRotas);
 
 // 5. Painel do desenvolvedor: homologação e gestão de ONGs (/api/dev/*)
 app.use('/api', devRotas);

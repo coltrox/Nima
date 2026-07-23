@@ -20,6 +20,8 @@ const combina = (preferencia, valorAnimal) => {
 export const recomendarAnimais = async (questionario) => {
     const { data: animais, error } = await supabaseAdmin
         .from('animais')
+        // Pet de tutor (ong_id null) não entra em recomendação: não está para adoção.
+        .not('ong_id', 'is', null)
         .select('*')
         .eq('status_posse', 'Disponível');
 

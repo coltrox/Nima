@@ -311,14 +311,96 @@ export const DevController = {
             const { ong_id } = req.query;
             let query = supabaseAdmin
                 .from('tags')
-                .select('*, animal:animais(id, nome), ong:profiles!tags_ong_id_fkey(id, nome)')
-                .order('created_at', { ascending: false });
+                // `slug` entra no link da Patinha: /tag/<slug>/<codigo>
+                .select('*, animal:animais(id, nome), ong:profiles!tags_ong_id_fkey(id, nome, slug)')
+                // Ordem visual é a numeração da ONG (1..N), não a data de criação.
+                .order('numero', { ascending: true });
             if (ong_id) query = query.eq('ong_id', ong_id);
             const { data, error } = await query;
             if (error) throw error;
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ message: "Erro ao listar Patinhas.", error: error.message });
+        }
+    },
+
+    /**
+     * Define a QUANTIDADE total de Patinhas de uma ONG (não incrementa).
+     *
+     * Pedido do usuário: "se eu colocar 10, a ong vai ficar com 10 patinhas, se
+     * eu colocar 8 vai diminuir duas, e vai continuar em ordem 1..8".
+     *
+     * Regra de segurança: uma Patinha já vinculada a um pet NÃO é apagada em
+     * silêncio — ela está fisicamente na coleira de um animal e o link público
+     * /tag/... pararia de funcionar. Se a redução esbarrar numa dessas, a
+     * operação é recusada com a lista do que trava.
+     */
+    definirQuantidadeTags: async (req, res) => {
+        try {
+            const { id: ongId } = req.params;
+            const quantidade = parseInt(req.body.quantidade, 10);
+            const prefixo = String(req.body.prefixo || 'NIMA-').trim();
+
+            if (!Number.isInteger(quantidade) || quantidade < 0 || quantidade > 500) {
+                return res.status(400).json({ message: "Quantidade deve ser um número entre 0 e 500." });
+            }
+
+            const { data: ong, error: ongErr } = await supabaseAdmin
+                .from('profiles').select('id, cargo, slug').eq('id', ongId).maybeSingle();
+            if (ongErr) throw ongErr;
+            if (!ong || ong.cargo !== 'ong') return res.status(404).json({ message: "ONG não encontrada." });
+
+            const { data: atuais, error: listErr } = await supabaseAdmin
+                .from('tags').select('id, numero, codigo, animal_id')
+                .eq('ong_id', ongId).order('numero', { ascending: true });
+            if (listErr) throw listErr;
+
+            const total = (atuais || []).length;
+            let criadas = 0;
+            let removidas = 0;
+
+            if (quantidade > total) {
+                const novas = [];
+                for (let n = total + 1; n <= quantidade; n += 1) {
+                    novas.push({
+                        ong_id: ongId,
+                        numero: n,
+                        codigo: `${prefixo}${String(n).padStart(4, '0')}`,
+                    });
+                }
+                const { error } = await supabaseAdmin.from('tags').insert(novas);
+                if (error) throw error;
+                criadas = novas.length;
+            } else if (quantidade < total) {
+                const excedentes = (atuais || []).filter((t) => t.numero > quantidade);
+                const emUso = excedentes.filter((t) => t.animal_id);
+
+                if (emUso.length) {
+                    return res.status(409).json({
+                        message: `Não dá para reduzir para ${quantidade}: ${emUso.length} Patinha(s) nessa faixa ainda estão vinculadas a um pet. Desvincule antes.`,
+                        bloqueadas: emUso.map((t) => ({ id: t.id, codigo: t.codigo, numero: t.numero })),
+                    });
+                }
+
+                const { error } = await supabaseAdmin
+                    .from('tags').delete().in('id', excedentes.map((t) => t.id));
+                if (error) throw error;
+                removidas = excedentes.length;
+            }
+
+            const { data: finais } = await supabaseAdmin
+                .from('tags').select('*, animal:animais(id, nome)')
+                .eq('ong_id', ongId).order('numero', { ascending: true });
+
+            return res.json({
+                quantidade: (finais || []).length,
+                criadas,
+                removidas,
+                slug: ong.slug,
+                tags: finais || [],
+            });
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao definir a quantidade de Patinhas.", error: error.message });
         }
     },
 

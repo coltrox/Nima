@@ -17,6 +17,14 @@ router.get('/animais/desaparecidos', verificarToken, AnimalController.desapareci
 // Acervo da ONG logada (antes de '/animais/:id' para não colidir)
 router.get('/animais/minhas', verificarToken, verificarCargo(['ong', 'desenvolvedor']), AnimalController.listarMinhas);
 
+// Pets do TUTOR (registrados por ele no app). Qualquer usuário logado — o
+// escopo é sempre `tutor_id = req.userId`, então ninguém vê o pet de outro.
+// Precisa vir antes de '/animais/:id' para não ser capturado por ele.
+router.get('/animais/meus', verificarToken, AnimalController.listarMeus);
+router.post('/animais/meus', verificarToken, AnimalController.cadastrarMeu);
+router.put('/animais/meus/:id', verificarToken, AnimalController.atualizarMeu);
+router.delete('/animais/meus/:id', verificarToken, AnimalController.removerMeu);
+
 // Ficha pública do pet por id (antiperda) — PÚBLICA, sem auth. Usada pela web /pets/:id.
 router.get('/pets/:id', AnimalController.fichaPublica);
 
