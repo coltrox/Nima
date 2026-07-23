@@ -20,9 +20,12 @@ const combina = (preferencia, valorAnimal) => {
 export const recomendarAnimais = async (questionario) => {
     const { data: animais, error } = await supabaseAdmin
         .from('animais')
+        // .select() PRECISA vir antes dos filtros: `from()` devolve um query
+        // builder que ainda não tem .not()/.eq(). Chamar .not() aqui estoura
+        // "not is not a function" e o controller responde 500.
+        .select('*')
         // Pet de tutor (ong_id null) não entra em recomendação: não está para adoção.
         .not('ong_id', 'is', null)
-        .select('*')
         .eq('status_posse', 'Disponível');
 
     if (error) throw error;
