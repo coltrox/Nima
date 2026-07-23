@@ -79,12 +79,18 @@ export const TagController = {
                 .select(
                     '*, animal:animais(id, nome, especie, status_posse), '
                     + 'tutor:profiles!tags_tutor_id_fkey(id, nome, email), '
-                    + 'reservada:profiles!tags_reservado_para_fkey(id, nome, email)'
+                    + 'reservada:profiles!tags_reservado_para_fkey(id, nome, email), '
+                    // O slug entra na URL impressa na tag: /tag/<slug>/<codigo>.
+                    // Sem ele o link é ambíguo — o código só é único POR ONG.
+                    + 'ong:profiles!tags_ong_id_fkey(id, nome, slug)'
                 )
                 .eq('ong_id', req.ongId)
                 .order('numero', { ascending: true });
             if (error) throw error;
-            return res.json(data);
+            return res.json((data || []).map((t) => ({
+                ...t,
+                url_publica: t.ong?.slug ? `/tag/${t.ong.slug}/${t.codigo}` : `/tag/${t.codigo}`,
+            })));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao listar Patinhas.', details: error.message });
         }
