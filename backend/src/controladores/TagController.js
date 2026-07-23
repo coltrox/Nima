@@ -101,9 +101,30 @@ export const TagController = {
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
             if (animal.ong_id !== req.ongId) return res.status(403).json({ error: 'Este animal não é da sua ONG.' });
 
+            // Um pet usa UMA Patinha. Sem isto dava para empilhar várias no
+            // mesmo animal, e todos os códigos continuavam abrindo a ficha dele
+            // (o lerTag resolve pela tabela `tags`, não pelo smart_tag_id).
+            // O índice único tags_animal_unico é a trava real; esta checagem
+            // existe para devolver uma mensagem útil em vez de erro de banco.
+            const { data: jaVinculada, error: jErr } = await supabaseAdmin
+                .from('tags').select('id, codigo').eq('animal_id', animal_id).neq('id', id).maybeSingle();
+            if (jErr) throw jErr;
+            if (jaVinculada) {
+                return res.status(409).json({
+                    error: `Este pet já usa a Patinha ${jaVinculada.codigo}. Desvincule-a antes de vincular outra.`,
+                    tag_atual: jaVinculada,
+                });
+            }
+
             const { data, error } = await supabaseAdmin
                 .from('tags').update({ animal_id }).eq('id', id).select().single();
-            if (error) throw error;
+            if (error) {
+                // Corrida entre dois cliques: o índice único barra o segundo.
+                if (error.code === '23505') {
+                    return res.status(409).json({ error: 'Este pet já tem uma Patinha vinculada.' });
+                }
+                throw error;
+            }
             await supabaseAdmin.from('animais').update({ smart_tag_id: tag.codigo }).eq('id', animal_id);
 
             await registrarAtividade(req, {

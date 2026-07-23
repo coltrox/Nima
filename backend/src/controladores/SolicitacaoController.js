@@ -58,8 +58,12 @@ export const SolicitacaoController = {
         try {
             const ongId = req.ongId;
 
+            // Inclui os já adotados: depois da transferência de posse o animal
+            // perde `ong_id`, mas o histórico de candidaturas da ONG precisa
+            // continuar visível — `ong_origem_id` é o que amarra isso.
             const { data: meusAnimais, error: aErr } = await supabaseAdmin
-                .from('animais').select('id, nome, especie, raca, porte, idade, status_posse').eq('ong_id', ongId);
+                .from('animais').select('id, nome, especie, raca, porte, idade, status_posse')
+                .or(`ong_id.eq.${ongId},ong_origem_id.eq.${ongId}`);
             if (aErr) throw aErr;
 
             const idsAnimais = meusAnimais.map((a) => a.id);
@@ -121,7 +125,7 @@ export const SolicitacaoController = {
 
             // Garante que o animal pertence à ONG logada
             const { data: animal, error: aErr } = await supabaseAdmin
-                .from('animais').select('id, ong_id').eq('id', sol.animal_id).maybeSingle();
+                .from('animais').select('id, ong_id, ong_origem_id').eq('id', sol.animal_id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal || animal.ong_id !== ongId) {
                 return res.status(403).json({ error: 'Esta solicitação não pertence à sua ONG.' });
@@ -132,7 +136,20 @@ export const SolicitacaoController = {
             if (uErr) throw uErr;
 
             if (status === 'aprovada') {
-                await supabaseAdmin.from('animais').update({ status_posse: 'Adotado' }).eq('id', sol.animal_id);
+                // TRANSFERÊNCIA DE POSSE: o animal passa a ser do tutor.
+                // `ong_id` zera (o CHECK animais_dono_unico exige exatamente um
+                // dono) e `ong_origem_id` guarda quem publicou, para o animal
+                // continuar aparecendo no acervo da ONG sob o filtro "Adotados".
+                await supabaseAdmin
+                    .from('animais')
+                    .update({
+                        status_posse: 'Adotado',
+                        tutor_id: sol.tutor_id,
+                        ong_id: null,
+                        ong_origem_id: animal.ong_origem_id ?? animal.ong_id,
+                    })
+                    .eq('id', sol.animal_id);
+
                 // Recusa automaticamente as outras solicitações pendentes do mesmo animal
                 await supabaseAdmin
                     .from('solicitacoes_adocao')

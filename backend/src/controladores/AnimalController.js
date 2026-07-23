@@ -19,6 +19,8 @@ const mapAnimal = (row) => row && {
     smart_tag_id: row.smart_tag_id,
     ong_id: row.ong_id,
     tutor_id: row.tutor_id ?? null,
+    // Quem publicou o animal para adoção. Sobrevive à transferência de posse.
+    ong_origem_id: row.ong_origem_id ?? null,
     dono_nome: row.dono_nome ?? null,
     dono_telefone: row.dono_telefone ?? null,
     dono_whatsapp: row.dono_whatsapp ?? null,
@@ -54,7 +56,11 @@ export const AnimalController = {
             const { data, error } = await supabaseAdmin
                 .from('animais')
                 .insert({
-                    nome, especie, raca, porte, idade, temperamento, fotos: fotos ?? [], ong_id,
+                    nome, especie, raca, porte, idade, temperamento, fotos: fotos ?? [],
+                    ong_id,
+                    // Origem = a própria ONG. Fica registrado desde o cadastro
+                    // para o acervo não perder o animal quando ele for adotado.
+                    ong_origem_id: ong_id,
                     dono_nome: dono_nome ?? null,
                     dono_telefone: dono_telefone ?? null,
                     dono_whatsapp: dono_whatsapp ?? null
@@ -184,14 +190,22 @@ export const AnimalController = {
         }
     },
 
-    // Animais da ONG logada (para o painel gerenciar o próprio acervo)
+    // Animais da ONG logada (para o painel gerenciar o próprio acervo).
+    //
+    // Inclui os que ela JÁ DEU para adoção: ao aprovar, o animal perde `ong_id`
+    // e vai para o tutor, mas `ong_origem_id` continua apontando para a ONG.
+    // Assim o painel mostra o histórico e filtra por status ("Adotados").
+    // `adotado_por_outro` diz à interface que aquele registro é só leitura.
     async listarMinhas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
-                .from('animais').select('*').eq('ong_id', req.ongId)
+                .from('animais').select('*')
+                .or(`ong_id.eq.${req.ongId},ong_origem_id.eq.${req.ongId}`)
                 .order('created_at', { ascending: false });
             if (error) throw error;
-            return res.status(200).json(data.map(mapAnimal));
+            return res.status(200).json(
+                data.map((row) => ({ ...mapAnimal(row), sob_gestao: row.ong_id === req.ongId }))
+            );
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao buscar seus animais.', details: error.message });
         }
