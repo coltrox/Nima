@@ -19,8 +19,12 @@ export const OngController = {
         try {
             const { data, error } = await supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, telefone, cnpj, endereco, latitude, longitude, whatsapp, instagram')
-                .eq('cargo', 'ong');
+                .select('id, nome, email, telefone, cnpj, endereco, latitude, longitude, whatsapp, instagram, slug')
+                .eq('cargo', 'ong')
+                // Só INSTITUIÇÕES. Membro de equipe compartilha o cargo 'ong' e
+                // se distingue por ter `ong_id`; sem este filtro o mapa listava
+                // pessoas da equipe como se fossem organizações.
+                .is('ong_id', null);
             if (error) throw error;
 
             const { lat, lng } = req.query;

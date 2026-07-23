@@ -9,8 +9,14 @@ export const DevController = {
             const { status } = req.query;
             let query = supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, homologacao_status, homologacao_motivo, homologado_em, created_at, ativo')
+                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, slug, homologacao_status, homologacao_motivo, homologado_em, created_at, ativo')
                 .eq('cargo', 'ong')
+                // SÓ ORGANIZAÇÕES. Membro de equipe também tem cargo 'ong' —
+                // o que o distingue é ter `ong_id` apontando para a ONG dona.
+                // Sem este filtro a lista de ONGs mostrava as pessoas da equipe
+                // como se fossem instituições. Membros aparecem em Usuários,
+                // agrupados dentro da ONG deles.
+                .is('ong_id', null)
                 .order('created_at', { ascending: false });
 
             if (status) query = query.eq('homologacao_status', status);
@@ -36,11 +42,13 @@ export const DevController = {
             // Garante que o alvo é mesmo uma ONG antes de mexer no status.
             const { data: alvo, error: erroAlvo } = await supabaseAdmin
                 .from('profiles')
-                .select('id, cargo')
+                .select('id, cargo, ong_id')
                 .eq('id', id)
                 .maybeSingle();
             if (erroAlvo) throw erroAlvo;
-            if (!alvo || alvo.cargo !== 'ong') {
+            // Homologação é da INSTITUIÇÃO. Membro de equipe (ong_id preenchido)
+            // herda o status da ONG dona e não é homologado individualmente.
+            if (!alvo || alvo.cargo !== 'ong' || alvo.ong_id) {
                 return res.status(404).json({ message: "ONG não encontrada." });
             }
 
@@ -272,9 +280,12 @@ export const DevController = {
             }
 
             const { data: ong, error: ongErr } = await supabaseAdmin
-                .from('profiles').select('id, cargo').eq('id', ong_id).maybeSingle();
+                .from('profiles').select('id, cargo, ong_id').eq('id', ong_id).maybeSingle();
             if (ongErr) throw ongErr;
-            if (!ong || ong.cargo !== 'ong') return res.status(404).json({ message: "ONG não encontrada." });
+            // Patinha pertence à INSTITUIÇÃO, não a um membro da equipe dela.
+            if (!ong || ong.cargo !== 'ong' || ong.ong_id) {
+                return res.status(404).json({ message: "ONG não encontrada." });
+            }
 
             // Continua a numeração a partir do maior código existente com esse prefixo.
             const { data: existentes } = await supabaseAdmin
@@ -346,9 +357,12 @@ export const DevController = {
             }
 
             const { data: ong, error: ongErr } = await supabaseAdmin
-                .from('profiles').select('id, cargo, slug').eq('id', ongId).maybeSingle();
+                .from('profiles').select('id, cargo, slug, ong_id').eq('id', ongId).maybeSingle();
             if (ongErr) throw ongErr;
-            if (!ong || ong.cargo !== 'ong') return res.status(404).json({ message: "ONG não encontrada." });
+            // Estoque de Patinhas é da INSTITUIÇÃO (ong_id nulo), não de membro.
+            if (!ong || ong.cargo !== 'ong' || ong.ong_id) {
+                return res.status(404).json({ message: "ONG não encontrada." });
+            }
 
             const { data: atuais, error: listErr } = await supabaseAdmin
                 .from('tags').select('id, numero, codigo, animal_id')
@@ -434,6 +448,8 @@ export const DevController = {
                 .update(patch)
                 .eq('id', id)
                 .eq('cargo', 'ong')
+                // Dados institucionais só da ONG; membro se edita pela Equipe.
+                .is('ong_id', null)
                 .select('id, nome, email, telefone, whatsapp, instagram, endereco, descricao, cnpj')
                 .maybeSingle();
             if (error) throw error;
