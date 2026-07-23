@@ -9,7 +9,11 @@ export const DevController = {
             const { status } = req.query;
             let query = supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, slug, homologacao_status, homologacao_motivo, homologado_em, created_at, ativo')
+                // `prefixo_tag` (018) precisa vir: o painel usa como valor inicial
+                // do campo de prefixo. Sem ele, abrir o modal de uma ONG que usa
+                // 'PATAS' mostraria 'NIMA' e salvar trocaria o prefixo em silêncio,
+                // misturando dois padrões no mesmo estoque.
+                .select('id, nome, email, cpf, cnpj, telefone, whatsapp, instagram, endereco, descricao, slug, prefixo_tag, homologacao_status, homologacao_motivo, homologado_em, created_at, ativo')
                 .eq('cargo', 'ong')
                 // SÓ ORGANIZAÇÕES. Membro de equipe também tem cargo 'ong' —
                 // o que o distingue é ter `ong_id` apontando para a ONG dona.
