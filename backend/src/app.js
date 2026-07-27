@@ -16,6 +16,7 @@ import atividadeRotas from './rotas/atividade.rotas.js';
 import guiaRotas from './rotas/guia.rotas.js';
 import pedidoPatinhaRotas from './rotas/pedidoPatinha.rotas.js';
 import eventoRotas from './rotas/evento.rotas.js';
+import favoritoRotas from './rotas/favorito.rotas.js';
 
 const app = express();
 
@@ -61,6 +62,9 @@ app.use('/api', pedidoPatinhaRotas);
 // 4.4 Eventos da ONG (feira de adoção, mutirão). Presença confirmada é o que
 //     libera uma Patinha — por isso vem antes das rotas do dev na leitura.
 app.use('/api', eventoRotas);
+
+// 4.5 Favoritos do tutor: lista privada por conta, sincronizada entre celulares.
+app.use('/api', favoritoRotas);
 
 // 5. Painel do desenvolvedor: homologação e gestão de ONGs (/api/dev/*)
 app.use('/api', devRotas);
