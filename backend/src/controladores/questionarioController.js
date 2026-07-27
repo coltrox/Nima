@@ -1,5 +1,5 @@
 import supabaseAdmin from '../config/supabaseClient.js';
-import { analisarQuestionario } from '../servicos/n8nService.js';
+import { analisarPerfil } from '../servicos/matchIA.js';
 import { recomendarAnimais } from '../servicos/recomendacaoService.js';
 
 // Rótulos legíveis das 20 perguntas (alinhados ao prompt da IA no n8n)
@@ -71,48 +71,58 @@ export const salvarQuestionario = async (req, res) => {
 
     if (error) throw error;
 
-    // Monta o payload legível e envia ao n8n para a análise da IA (RF05/RF09)
+    // FLUXO 1 — Vitrine Inteligente. Gera as palavras-chave do perfil + o
+    // relatório do adotante (via n8n quando configurado; senão determinístico).
     const { data: perfil } = await supabaseAdmin
-      .from('profiles').select('nome, email').eq('id', tutorId).maybeSingle();
+      .from('profiles').select('nome, email, latitude, longitude').eq('id', tutorId).maybeSingle();
 
     const respostasRotuladas = {};
     for (const [coluna, rotulo] of Object.entries(ROTULOS)) {
       respostasRotuladas[rotulo] = questionario[coluna];
     }
 
-    const analise = await analisarQuestionario({
-      tutor: { id: tutorId, nome: perfil?.nome ?? null, email: perfil?.email ?? null },
-      respostas: respostasRotuladas
-    });
+    const analise = await analisarPerfil(
+      { id: tutorId, nome: perfil?.nome ?? null, email: perfil?.email ?? null, respostas_rotuladas: respostasRotuladas },
+      questionario
+    );
 
-    // Persiste o resultado da análise
-    const naoConfigurado = analise.motivo === 'N8N_WEBHOOK_URL não configurado';
-    const novoStatus = analise.ok ? 'concluido' : (naoConfigurado ? 'pendente' : 'erro');
+    // Palavras-chave ficam no PERFIL (alimentam o feed); o relatório do adotante
+    // fica no questionário (o Fluxo 2 reusa sem regenerar). O tutor não recebe
+    // score geral — o score é da DUPLA, calculado na solicitação (Fluxo 2).
+    await supabaseAdmin
+      .from('profiles')
+      .update({ palavras_chave: analise.palavras_chave })
+      .eq('id', tutorId);
 
     const { data: atualizado } = await supabaseAdmin
       .from('questionarios')
       .update({
         relatorio_ia: analise.relatorio,
-        score_ia: analise.score,
-        status_analise: novoStatus,
-        analisado_em: analise.ok ? new Date().toISOString() : null
+        status_analise: 'concluido',
+        analisado_em: new Date().toISOString()
       })
       .eq('tutor_id', tutorId)
       .select()
       .single();
 
-    // Recomenda os animais compatíveis com as respostas (RF06)
-    const recomendados = await recomendarAnimais(atualizado ?? questionario);
+    // Prévia do feed já com raio + palavras-chave (RF06 / Vitrine Inteligente).
+    const recomendados = await recomendarAnimais(atualizado ?? questionario, {
+      tutor: {
+        latitude: perfil?.latitude,
+        longitude: perfil?.longitude,
+        palavras_chave: analise.palavras_chave,
+      },
+    });
 
     return res.status(200).json({
       message: "Questionário processado com sucesso!",
       success: true,
       data: atualizado ?? questionario,
       analise: {
-        status: novoStatus,
+        status: 'concluido',
+        via: analise.via,
         relatorio: analise.relatorio,
-        score: analise.score,
-        ...(analise.ok ? {} : { aviso: analise.motivo })
+        palavras_chave: analise.palavras_chave,
       },
       recomendados
     });

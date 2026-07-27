@@ -1,10 +1,14 @@
-// Recomendação de animais por compatibilidade (RF06): pontua os animais disponíveis
-// com base nas preferências declaradas no questionário do tutor.
+// Recomendação de animais (RF06 + Vitrine Inteligente).
+//
+// Pontua os pets disponíveis por: preferências do questionário + alinhamento
+// das PALAVRAS-CHAVE do perfil (Fluxo 1) + PROXIMIDADE geográfica. O "de onde"
+// do raio é a lat/long do tutor; o "onde" do pet é a lat/long da ONG dona.
+//
+// Importadores: AnimalController.recomendados (o feed) e questionarioController
+// (prévia ao salvar). Ver docs/superpowers/specs/2026-07-23-n8n-vitrine-adocao-design.md
 import supabaseAdmin from '../config/supabaseClient.js';
 
 const norm = (s) => (s ?? '').toString().toLowerCase().trim();
-
-// Trata respostas do tipo "Indiferente" / "Tanto faz" / "Qualquer" como sem filtro
 const indiferente = (v) => !v || v.includes('indifer') || v.includes('tanto faz') || v.includes('qualquer');
 
 const combina = (preferencia, valorAnimal) => {
@@ -14,42 +18,96 @@ const combina = (preferencia, valorAnimal) => {
     return p.includes(a) || a.includes(p);
 };
 
+// Distância em km entre dois pontos (Haversine) — mesma fórmula do mapa de ONGs.
+function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const rad = (g) => (g * Math.PI) / 180;
+    const dLat = rad(lat2 - lat1);
+    const dLon = rad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 /**
- * Retorna os animais disponíveis ordenados por compatibilidade (0–100) com o questionário.
+ * @param {object} questionario  linha de `questionarios` (preferencia_especie, ...)
+ * @param {object} opcoes
+ *   tutor   { latitude, longitude, palavras_chave } — sem coords, o raio é ignorado
+ *   raioKm  padrão 50
+ *   todos   true = ignora o filtro de raio (mostra os de longe também)
+ * @returns pets com `compatibilidade` (0–100) e `distancia_km` (ou null)
  */
-export const recomendarAnimais = async (questionario) => {
+export const recomendarAnimais = async (questionario, opcoes = {}) => {
+    const { tutor = null, raioKm = 50, todos = false } = opcoes;
+
     const { data: animais, error } = await supabaseAdmin
         .from('animais')
-        // .select() PRECISA vir antes dos filtros: `from()` devolve um query
-        // builder que ainda não tem .not()/.eq(). Chamar .not() aqui estoura
-        // "not is not a function" e o controller responde 500.
         .select('*')
-        // Pet de tutor (ong_id null) não entra em recomendação: não está para adoção.
+        // Pet de tutor (ong_id null) não entra: não está para adoção.
         .not('ong_id', 'is', null)
         .eq('status_posse', 'Disponível');
-
     if (error) throw error;
 
-    const prefEspecie = norm(questionario.preferencia_especie);
-    const prefPorte = norm(questionario.porte_preferido);
-    const prefIdade = norm(questionario.idade_preferida);
+    // Coords das ONGs donas, numa consulta só (evita embed ambíguo — animais tem
+    // 3 FKs para profiles: ong_id, ong_origem_id, tutor_id).
+    const ongIds = [...new Set((animais || []).map((a) => a.ong_id).filter(Boolean))];
+    let coordPorOng = {};
+    if (ongIds.length) {
+        const { data: ongs } = await supabaseAdmin
+            .from('profiles').select('id, latitude, longitude').in('id', ongIds);
+        coordPorOng = Object.fromEntries((ongs || []).map((o) => [o.id, o]));
+    }
 
-    const pontuar = (a) => {
-        let score = 40; // base
+    const temCoordsTutor = tutor && Number.isFinite(tutor.latitude) && Number.isFinite(tutor.longitude);
+    const palavras = Array.isArray(tutor?.palavras_chave) ? tutor.palavras_chave : [];
 
-        if (indiferente(prefEspecie)) score += 20;
-        else if (combina(prefEspecie, a.especie)) score += 30;
+    const prefEspecie = norm(questionario?.preferencia_especie);
+    const prefPorte = norm(questionario?.porte_preferido);
+    const prefIdade = norm(questionario?.idade_preferida);
 
-        if (indiferente(prefPorte)) score += 15;
-        else if (combina(prefPorte, a.porte)) score += 30;
+    const pontuar = (a, dist) => {
+        let score = 40;
 
-        if (indiferente(prefIdade)) score += 10;
-        else if (combina(prefIdade, a.idade)) score += 20;
+        if (indiferente(prefEspecie)) score += 15;
+        else if (combina(prefEspecie, a.especie)) score += 25;
+        else score -= 6;
 
-        return Math.min(score, 100);
+        if (indiferente(prefPorte)) score += 10;
+        else if (combina(prefPorte, a.porte)) score += 20;
+
+        if (indiferente(prefIdade)) score += 8;
+        else if (combina(prefIdade, a.idade)) score += 15;
+
+        // Alinhamento por palavra-chave × temperamento/porte do pet.
+        const petAtivo = /ativ|energ|brincalh|agitad/.test(norm(a.temperamento));
+        const porte = norm(a.porte);
+        if (petAtivo && palavras.includes('energia-alta')) score += 8;
+        if (petAtivo && (palavras.includes('sem-passeios') || palavras.includes('energia-baixa'))) score -= 8;
+        if (palavras.includes('apartamento') && porte.includes('grande')) score -= 10;
+        if (palavras.includes('quintal-grande') && porte.includes('grande')) score += 6;
+
+        // Proximidade: quanto mais perto, mais pontos (até +12 no raio).
+        if (dist != null) score += Math.max(0, Math.round(12 * (1 - Math.min(dist, raioKm) / raioKm)));
+
+        return Math.max(0, Math.min(100, score));
     };
 
-    return animais
-        .map((a) => ({ ...a, compatibilidade: pontuar(a) }))
-        .sort((x, y) => y.compatibilidade - x.compatibilidade);
+    const enriquecidos = (animais || []).map((a) => {
+        const ong = coordPorOng[a.ong_id];
+        const dist = temCoordsTutor && ong && Number.isFinite(ong.latitude) && Number.isFinite(ong.longitude)
+            ? haversineKm(tutor.latitude, tutor.longitude, ong.latitude, ong.longitude)
+            : null;
+        const distKm = dist == null ? null : Math.round(dist);
+        return { ...a, distancia_km: distKm, compatibilidade: pontuar(a, dist) };
+    });
+
+    // Com coords e sem `todos`, corta pelo raio. Pet cuja ONG não tem coords fica
+    // de fora do recorte por raio (aparece só com ?todos=1).
+    let lista = enriquecidos;
+    if (temCoordsTutor && !todos) {
+        lista = enriquecidos.filter((a) => a.distancia_km != null && a.distancia_km <= raioKm);
+    }
+
+    return lista.sort((x, y) =>
+        (y.compatibilidade - x.compatibilidade)
+        || ((x.distancia_km ?? Number.MAX_SAFE_INTEGER) - (y.distancia_km ?? Number.MAX_SAFE_INTEGER)));
 };

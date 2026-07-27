@@ -1,6 +1,7 @@
 // Solicitações de adoção (RF07/RF08/RF10)
 import supabaseAdmin from '../config/supabaseClient.js';
 import { registrarAtividade } from '../servicos/registrarAtividade.js';
+import { analisarAdocao } from '../servicos/matchIA.js';
 
 export const SolicitacaoController = {
     // RF07: tutor solicita adoção — o dossiê (questionário + parecer da IA) é anexado via tutor_id
@@ -29,6 +30,28 @@ export const SolicitacaoController = {
                     return res.status(400).json({ error: 'Você já solicitou a adoção deste animal.' });
                 }
                 throw error;
+            }
+
+            // FLUXO 2 — parecer da DUPLA (adotante × este pet) para a ONG decidir.
+            // Best-effort: se a análise falhar, a solicitação existe mesmo assim.
+            try {
+                const [{ data: questionario }, { data: petCompleto }] = await Promise.all([
+                    supabaseAdmin.from('questionarios').select('*').eq('tutor_id', tutorId).maybeSingle(),
+                    supabaseAdmin.from('animais').select('*').eq('id', animal_id).maybeSingle(),
+                ]);
+                // O relatório do adotante já foi gerado no Fluxo 1; o Fluxo 2 reusa.
+                const analise = await analisarAdocao(questionario?.relatorio_ia ?? null, petCompleto ?? {}, questionario ?? {});
+                await supabaseAdmin
+                    .from('solicitacoes_adocao')
+                    .update({ relatorio_ia: analise.relatorio, score_ia: analise.score, analise_status: analise.status })
+                    .eq('id', data.id);
+                data.relatorio_ia = analise.relatorio;
+                data.score_ia = analise.score;
+                data.analise_status = analise.status;
+            } catch (e) {
+                await supabaseAdmin
+                    .from('solicitacoes_adocao').update({ analise_status: 'indisponivel' }).eq('id', data.id);
+                data.analise_status = 'indisponivel';
             }
 
             return res.status(201).json(data);
@@ -94,10 +117,13 @@ export const SolicitacaoController = {
                     ...s,
                     animal: animalPorId[s.animal_id] || null,
                     candidato: perfilPorId[s.tutor_id] || null,
-                    // Dossiê do candidato (RF07) + parecer semântico da IA (RF09)
+                    // Dossiê do candidato (RF07) + relatório do adotante (Fluxo 1, do questionário).
                     dossie: q
-                        ? { status_analise: q.status_analise, score_ia: q.score_ia, relatorio_ia: q.relatorio_ia, respostas: q }
-                        : null
+                        ? { status_analise: q.status_analise, relatorio_ia: q.relatorio_ia, respostas: q }
+                        : null,
+                    // Parecer da DUPLA (Fluxo 2): score final + relatório desta candidatura
+                    // específica. É o "Relatório Exclusivo para a ONG".
+                    analise: { status: s.analise_status, score: s.score_ia, relatorio: s.relatorio_ia },
                 };
             });
 

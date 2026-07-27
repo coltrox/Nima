@@ -225,8 +225,27 @@ export const AnimalController = {
                 return res.status(400).json({ error: 'Responda o questionário primeiro para receber recomendações.' });
             }
 
-            const lista = await recomendarAnimais(questionario);
-            return res.status(200).json(lista.map((a) => ({ ...mapAnimal(a), compatibilidade: a.compatibilidade })));
+            // Localização e palavras-chave do tutor alimentam o raio + ranking.
+            const { data: perfil } = await supabaseAdmin
+                .from('profiles').select('latitude, longitude, palavras_chave').eq('id', req.userId).maybeSingle();
+
+            const raioKm = Number(req.query.raio) > 0 ? Number(req.query.raio) : 50;
+            const todos = req.query.todos === '1' || req.query.todos === 'true';
+
+            const lista = await recomendarAnimais(questionario, {
+                tutor: {
+                    latitude: perfil?.latitude,
+                    longitude: perfil?.longitude,
+                    palavras_chave: perfil?.palavras_chave,
+                },
+                raioKm,
+                todos,
+            });
+            return res.status(200).json(lista.map((a) => ({
+                ...mapAnimal(a),
+                compatibilidade: a.compatibilidade,
+                distancia_km: a.distancia_km,
+            })));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao gerar recomendações.', details: error.message });
         }
