@@ -88,7 +88,14 @@ export const DevController = {
             if (cargo) query = query.eq('cargo', cargo);
             if (ong_id) query = query.eq('ong_id', ong_id); // membros de uma ONG
             if (ativo === 'true' || ativo === 'false') query = query.eq('ativo', ativo === 'true');
-            if (busca) query = query.or(`nome.ilike.%${busca}%,email.ilike.%${busca}%`);
+            if (busca) {
+                // Sanitiza: remove caracteres reservados do filtro PostgREST
+                // (, ( ) * : . \ %) para evitar injeção de filtro pelo parâmetro
+                // de busca (input do usuário). Sem isto, algo como
+                // "x,cargo.eq.desenvolvedor" poderia alterar a lógica do OR.
+                const b = String(busca).replace(/[,()*:.\\%]/g, '').trim();
+                if (b) query = query.or(`nome.ilike.%${b}%,email.ilike.%${b}%`);
+            }
             const { data, error } = await query;
             if (error) throw error;
             return res.json(data);
