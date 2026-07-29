@@ -1,7 +1,7 @@
 // Solicitações de adoção (RF07/RF08/RF10)
 import supabaseAdmin from '../config/supabaseClient.js';
 import { registrarAtividade } from '../servicos/registrarAtividade.js';
-import { analisarAdocao } from '../servicos/matchIA.js';
+import { computarMatch } from './MatchController.js';
 
 export const SolicitacaoController = {
     // RF07: tutor solicita adoção — o dossiê (questionário + parecer da IA) é anexado via tutor_id
@@ -33,21 +33,31 @@ export const SolicitacaoController = {
             }
 
             // FLUXO 2 — parecer da DUPLA (adotante × este pet) para a ONG decidir.
+            // REUSA o match que o tutor já calculou no "Ver match" (assim a ONG vê
+            // a MESMA nota que ele viu); se não houver, calcula agora e salva.
             // Best-effort: se a análise falhar, a solicitação existe mesmo assim.
             try {
-                const [{ data: questionario }, { data: petCompleto }] = await Promise.all([
-                    supabaseAdmin.from('questionarios').select('*').eq('tutor_id', tutorId).maybeSingle(),
-                    supabaseAdmin.from('animais').select('*').eq('id', animal_id).maybeSingle(),
-                ]);
-                // O relatório do adotante já foi gerado no Fluxo 1; o Fluxo 2 reusa.
-                const analise = await analisarAdocao(questionario?.relatorio_ia ?? null, petCompleto ?? {}, questionario ?? {});
+                let score, relatorio;
+                const { data: matchSalvo } = await supabaseAdmin
+                    .from('matches').select('score, relatorio')
+                    .eq('tutor_id', tutorId).eq('animal_id', animal_id).maybeSingle();
+
+                if (matchSalvo) {
+                    ({ score, relatorio } = matchSalvo);
+                } else {
+                    const r = await computarMatch(tutorId, animal_id); // calcula e grava em matches
+                    if (!r.ok) throw new Error(r.motivo);
+                    score = r.score;
+                    relatorio = r.relatorio;
+                }
+
                 await supabaseAdmin
                     .from('solicitacoes_adocao')
-                    .update({ relatorio_ia: analise.relatorio, score_ia: analise.score, analise_status: analise.status })
+                    .update({ relatorio_ia: relatorio, score_ia: score, analise_status: 'pronto' })
                     .eq('id', data.id);
-                data.relatorio_ia = analise.relatorio;
-                data.score_ia = analise.score;
-                data.analise_status = analise.status;
+                data.relatorio_ia = relatorio;
+                data.score_ia = score;
+                data.analise_status = 'pronto';
             } catch (e) {
                 await supabaseAdmin
                     .from('solicitacoes_adocao').update({ analise_status: 'indisponivel' }).eq('id', data.id);

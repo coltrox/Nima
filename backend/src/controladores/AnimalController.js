@@ -190,6 +190,28 @@ export const AnimalController = {
         }
     },
 
+    // Carteira de vacinação editável pelo TUTOR — só nos pets dele (cadastrados
+    // ou adotados, ambos com tutor_id = req.userId). Recebe o array completo.
+    async atualizarVacinasMeu(req, res) {
+        try {
+            const { id } = req.params;
+            const { prontuario_vacinas } = req.body;
+            if (!Array.isArray(prontuario_vacinas)) {
+                return res.status(400).json({ error: 'prontuario_vacinas deve ser uma lista.' });
+            }
+            const { data, error } = await supabaseAdmin
+                .from('animais').update({ prontuario_vacinas })
+                .eq('id', id).eq('tutor_id', req.userId)   // escopo: só o próprio pet
+                .select().maybeSingle();
+
+            if (error) throw error;
+            if (!data) return res.status(404).json({ error: 'Pet não encontrado.' });
+            return res.status(200).json(mapAnimal(data));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao atualizar a carteira de vacinação.', details: error.message });
+        }
+    },
+
     // Animais da ONG logada (para o painel gerenciar o próprio acervo).
     //
     // Inclui os que ela JÁ DEU para adoção: ao aprovar, o animal perde `ong_id`
@@ -272,7 +294,18 @@ export const AnimalController = {
             if (error) throw error;
             if (!data) return res.status(404).json({ error: 'Animal não encontrado.' });
 
-            return res.status(200).json(mapAnimal(data));
+            const pet = mapAnimal(data);
+
+            // ONG responsável — para o tutor conhecer o perfil da ONG na ficha.
+            if (data.ong_id) {
+                const { data: ong } = await supabaseAdmin
+                    .from('profiles')
+                    .select('nome, endereco, telefone, whatsapp, instagram, latitude, longitude')
+                    .eq('id', data.ong_id).maybeSingle();
+                if (ong) pet.ong = ong;
+            }
+
+            return res.status(200).json(pet);
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao buscar animal.', details: error.message });
         }

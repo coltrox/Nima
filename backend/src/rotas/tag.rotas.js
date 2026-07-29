@@ -35,7 +35,9 @@ router.delete('/tags/:id/reserva', [...soOng, exigirPermissao('patinhas')], TagC
 router.get('/patinhas/minhas', verificarToken, TagController.minhasPatinhas);
 router.post('/patinhas/resgatar', verificarToken, TagController.resgatar);
 
-// Histórico de leituras (dono/ONG) — RF18
-router.get('/animais/:id/leituras', verificarToken, verificarCargo(['ong', 'desenvolvedor']), TagController.historico);
+// Histórico de leituras (dono/ONG) — RF18. Sem verificarCargo: o TUTOR dono
+// precisa ver as leituras do próprio pet. A autorização (dev / ONG-dona /
+// tutor-dono) é feita dentro de TagController.historico.
+router.get('/animais/:id/leituras', verificarToken, TagController.historico);
 
 export default router;

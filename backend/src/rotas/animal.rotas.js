@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { AnimalController } from '../controladores/AnimalController.js';
+import { MatchController } from '../controladores/MatchController.js';
 import { verificarToken, verificarCargo, exigirPermissao } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -24,6 +25,13 @@ router.get('/animais/meus', verificarToken, AnimalController.listarMeus);
 router.post('/animais/meus', verificarToken, AnimalController.cadastrarMeu);
 router.put('/animais/meus/:id', verificarToken, AnimalController.atualizarMeu);
 router.delete('/animais/meus/:id', verificarToken, AnimalController.removerMeu);
+// Carteira de vacinação editável pelo TUTOR — só nos pets dele (cadastrados ou
+// adotados, ambos com tutor_id = req.userId). Antes de '/animais/:id'.
+router.put('/animais/meus/:id/vacinas', verificarToken, AnimalController.atualizarVacinasMeu);
+
+// Match sob demanda (adotante × este pet): GET traz o salvo, POST calcula/salva.
+router.get('/animais/:id/match', verificarToken, MatchController.obter);
+router.post('/animais/:id/match', verificarToken, MatchController.ver);
 
 // Ficha pública do pet por id (antiperda) — PÚBLICA, sem auth. Usada pela web /pets/:id.
 router.get('/pets/:id', AnimalController.fichaPublica);
