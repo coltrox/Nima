@@ -4,7 +4,7 @@ import { verificarToken } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
-// Rota pública para listar ONGs no Totem e App
-router.get('/ongs', OngController.listar);
+// Rota protegida usada pelo Painel Admin / App
+router.get('/ongs', verificarToken, OngController.listar);
 
 export default router;
