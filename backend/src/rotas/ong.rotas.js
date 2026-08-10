@@ -4,6 +4,7 @@ import { verificarToken } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
-router.get('/ongs', verificarToken, OngController.listar);        // mapa de ONGs (RF20)
+// Rota pública para listar ONGs no Totem e App
+router.get('/ongs', OngController.listar);
 
 export default router;
