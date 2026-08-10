@@ -10,6 +10,32 @@ const fichaPublica = (a) => a && {
 };
 
 export const TagController = {
+    // Método utilizado pelo Totem físico/ESP32 para listar tags livres da ONG
+    async listarDisponiveis(req, res) {
+        try {
+            const { ongId } = req.params;
+
+            const { data, error } = await supabaseAdmin
+                .from('tags')
+                .select('id, codigo, animal_id')
+                .eq('ong_id', ongId)
+                .is('animal_id', null)
+                .order('numero', { ascending: true });
+
+            if (error) throw error;
+
+            const tagsFormatadas = (data || []).map((t) => ({
+                id: t.codigo,
+                nome: t.codigo,
+                _id: t.id
+            }));
+
+            return res.json(tagsFormatadas);
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao listar tags disponíveis.', details: error.message });
+        }
+    },
+
     // RF14/RF17: leitura pública da tag — registra geolocalização + horário e devolve a ficha pública.
     // Aceita GET (leitura simples) e POST (com { latitude, longitude } capturados pelo navegador).
     async lerTag(req, res) {
@@ -17,9 +43,6 @@ export const TagController = {
             const { smart_tag_id, ongSlug } = req.params; // smart_tag_id é o código da Patinha
             const { latitude, longitude } = req.body || {};
 
-            // Desde a migração 015 o código é único POR ONG, não globalmente:
-            // /tag/<slug>/<codigo>. Com o slug, a busca é exata. Sem ele (link
-            // antigo), só resolve se o código existir em uma única ONG.
             let consultaTag = supabaseAdmin.from('tags').select('animal_id, ong_id').eq('codigo', smart_tag_id);
 
             if (ongSlug) {
@@ -57,7 +80,6 @@ export const TagController = {
                 user_agent: req.headers['user-agent'] ?? null
             });
 
-            // Contato para exibir na ficha: dono/tutor se preenchido, senão a ONG responsável
             const { data: ong } = await supabaseAdmin
                 .from('profiles').select('nome, telefone, whatsapp').eq('id', animal.ong_id).maybeSingle();
 
@@ -68,10 +90,6 @@ export const TagController = {
     },
 
     // Lista as Patinhas EMITIDAS pela ONG (com o pet e o dono, se houver).
-    //
-    // Desde a 018 `ong_id` significa "quem emitiu", não "de quem é": uma tag já
-    // entregue continua aparecendo aqui, agora com `tutor` preenchido. A ONG
-    // precisa disso — foi ela que gravou aquele código naquele objeto.
     async listarMinhas(req, res) {
         try {
             const { data, error } = await supabaseAdmin
@@ -80,8 +98,6 @@ export const TagController = {
                     '*, animal:animais(id, nome, especie, status_posse), '
                     + 'tutor:profiles!tags_tutor_id_fkey(id, nome, email), '
                     + 'reservada:profiles!tags_reservado_para_fkey(id, nome, email), '
-                    // O slug entra na URL impressa na tag: /tag/<slug>/<codigo>.
-                    // Sem ele o link é ambíguo — o código só é único POR ONG.
                     + 'ong:profiles!tags_ong_id_fkey(id, nome, slug)'
                 )
                 .eq('ong_id', req.ongId)
@@ -96,13 +112,7 @@ export const TagController = {
         }
     },
 
-    /**
-     * A ONG reserva uma Patinha para um tutor (migração 018).
-     *
-     * É a metade "intenção de quem entrega" do resgate. A outra metade é o
-     * tutor saber o código. Sem as duas, qualquer pessoa viraria dona de
-     * qualquer Patinha: os códigos são sequenciais (NIMA-0001, 0002…).
-     */
+    /** A ONG reserva uma Patinha para um tutor (migração 018). */
     async reservar(req, res) {
         try {
             const { id } = req.params;
@@ -149,7 +159,7 @@ export const TagController = {
         }
     },
 
-    /** Desfaz a reserva (a entrega não aconteceu, o tutor desistiu, etc). */
+    /** Desfaz a reserva */
     async cancelarReserva(req, res) {
         try {
             const { id } = req.params;
@@ -174,8 +184,6 @@ export const TagController = {
         }
     },
 
-    // ---------------------------------------------------------------- TUTOR
-
     /** Patinhas que são do tutor logado. */
     async minhasPatinhas(req, res) {
         try {
@@ -189,8 +197,6 @@ export const TagController = {
                 .order('recebida_em', { ascending: false });
             if (error) throw error;
 
-            // O link público é sempre /tag/<slug>/<codigo>: o código é único
-            // por ONG desde a 015, e a ONG emissora não muda com a posse.
             return res.json((data || []).map((t) => ({
                 ...t,
                 url_publica: t.ong?.slug ? `/tag/${t.ong.slug}/${t.codigo}` : `/tag/${t.codigo}`,
@@ -200,13 +206,7 @@ export const TagController = {
         }
     },
 
-    /**
-     * O tutor digita o código da Patinha que recebeu e ela passa para a posse
-     * dele (migração 018).
-     *
-     * A tag PRECISA estar reservada para ele. Sem essa checagem, adivinhar
-     * "NIMA-0002" seria o bastante para roubar a Patinha do vizinho.
-     */
+    /** Resgate da Patinha pelo tutor */
     async resgatar(req, res) {
         try {
             const codigo = String(req.body.codigo || '').trim();
@@ -226,9 +226,6 @@ export const TagController = {
             const { data: encontradas, error: bErr } = await consulta;
             if (bErr) throw bErr;
 
-            // Mesmo caso do lerTag: sem slug, o código pode existir em mais de
-            // uma ONG. Aqui dá para desempatar pela reserva — se só uma delas
-            // está reservada para quem pediu, é essa.
             let candidatas = encontradas || [];
             if (candidatas.length > 1) {
                 const minhas = candidatas.filter((t) => t.reservado_para === req.userId);
@@ -250,8 +247,6 @@ export const TagController = {
                 return res.status(409).json({ error: 'Esta Patinha já tem dono.' });
             }
             if (tag.reservado_para !== req.userId) {
-                // Mensagem propositalmente igual para "não reservada" e
-                // "reservada para outro": não é da conta de quem tenta.
                 return res.status(403).json({
                     error: 'Esta Patinha não está reservada para você. Peça à ONG que a reserve no nome da sua conta.',
                 });
@@ -261,7 +256,6 @@ export const TagController = {
                 .from('tags')
                 .update({ tutor_id: req.userId, reservado_para: null, recebida_em: new Date().toISOString() })
                 .eq('id', tag.id)
-                // Corrida entre dois cliques: só resgata quem ainda estava reservado.
                 .eq('reservado_para', req.userId)
                 .select('*, ong:profiles!tags_ong_id_fkey(id, nome, slug)')
                 .maybeSingle();
@@ -276,7 +270,7 @@ export const TagController = {
         }
     },
 
-    // Vincula uma Patinha (da ONG) a um pet (da ONG). Sincroniza animais.smart_tag_id.
+    // Vincula uma Patinha a um pet.
     async vincular(req, res) {
         try {
             const { id } = req.params;
@@ -295,11 +289,6 @@ export const TagController = {
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
             if (animal.ong_id !== req.ongId) return res.status(403).json({ error: 'Este animal não é da sua ONG.' });
 
-            // Um pet usa UMA Patinha. Sem isto dava para empilhar várias no
-            // mesmo animal, e todos os códigos continuavam abrindo a ficha dele
-            // (o lerTag resolve pela tabela `tags`, não pelo smart_tag_id).
-            // O índice único tags_animal_unico é a trava real; esta checagem
-            // existe para devolver uma mensagem útil em vez de erro de banco.
             const { data: jaVinculada, error: jErr } = await supabaseAdmin
                 .from('tags').select('id, codigo').eq('animal_id', animal_id).neq('id', id).maybeSingle();
             if (jErr) throw jErr;
@@ -313,7 +302,6 @@ export const TagController = {
             const { data, error } = await supabaseAdmin
                 .from('tags').update({ animal_id }).eq('id', id).select().single();
             if (error) {
-                // Corrida entre dois cliques: o índice único barra o segundo.
                 if (error.code === '23505') {
                     return res.status(409).json({ error: 'Este pet já tem uma Patinha vinculada.' });
                 }
@@ -334,7 +322,7 @@ export const TagController = {
         }
     },
 
-    // Solta a Patinha (volta a ficar livre) e limpa o smart_tag_id do pet.
+    // Desvincula a Patinha
     async desvincular(req, res) {
         try {
             const { id } = req.params;
@@ -365,19 +353,16 @@ export const TagController = {
         }
     },
 
-    // RF18: histórico de leituras (onde/quando a tag foi escaneada) — dono/ONG do animal
+    // RF18: histórico de leituras
     async historico(req, res) {
         try {
-            const { id } = req.params; // animal id
+            const { id } = req.params;
 
             const { data: animal, error: aErr } = await supabaseAdmin
                 .from('animais').select('ong_id, tutor_id').eq('id', id).maybeSingle();
             if (aErr) throw aErr;
             if (!animal) return res.status(404).json({ error: 'Animal não encontrado.' });
 
-            // Quem pode ver o histórico: o dev, a ONG dona, ou o tutor dono do pet.
-            // (Antes a rota era fechada para tutor, o que deixava o app sem as
-            // leituras do próprio animal.)
             const ehDev = req.userCargo === 'desenvolvedor';
             const ehOngDona = animal.ong_id && animal.ong_id === req.ongId;
             const ehTutorDono = animal.tutor_id && animal.tutor_id === req.userId;
