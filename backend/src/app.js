@@ -41,7 +41,8 @@ app.use(cors({ origin: origensPermitidas && origensPermitidas.length ? origensPe
 // Corpo JSON limitado — evita payloads gigantes (DoS de memória).
 app.use(express.json({ limit: '1mb' }));
 
-// Health check — ANTES do rate limit, para o Render nunca ser barrado.
+// Rota raiz e Health check — ANTES do rate limit, para o Render e acessos diretos não serem barrados.
+app.get('/', (req, res) => res.status(200).json({ status: 'ok', message: 'API Nima Backend operacional.' }));
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok', service: 'nima-backend' }));
 
 // Rate limit geral por IP (depois do health, para não limitar o health check).
