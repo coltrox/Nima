@@ -1,4 +1,3 @@
-// src/app.js
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -8,6 +7,7 @@ import animalRotas from './rotas/animal.rotas.js';
 import solicitacaoRotas from './rotas/solicitacao.rotas.js';
 import tagRotas from './rotas/tag.rotas.js';
 import ongRotas from './rotas/ong.rotas.js';
+import totemRotas from './rotas/totem.rotas.js';
 import voluntariadoRotas from './rotas/voluntariado.rotas.js';
 import vaquinhaRotas from './rotas/vaquinha.rotas.js';
 import devRotas from './rotas/dev.rotas.js';
@@ -57,9 +57,10 @@ app.use('/api', animalRotas);
 // 3. Solicitações de adoção (tutor solicita; ONG faz a triagem com dossiê + IA)
 app.use('/api', solicitacaoRotas);
 
-// 4. Smart Tag antiperda + ficha pública, ONGs (mapa/PIX/links) e voluntariado
+// 4. Smart Tag antiperda + ficha pública, ONGs (mapa/PIX/links), Totem e voluntariado
 app.use('/api', tagRotas);
 app.use('/api', ongRotas);
+app.use('/api', totemRotas);
 app.use('/api', voluntariadoRotas);
 app.use('/api', vaquinhaRotas);
 
