@@ -894,3 +894,29 @@ create table if not exists public.matches (
 create index if not exists idx_matches_tutor  on public.matches(tutor_id);
 create index if not exists idx_matches_animal on public.matches(animal_id);
 
+
+-- ------------------------------------------------------------
+-- 022_fluxo_adocao_entregue.sql
+-- ------------------------------------------------------------
+-- 022: adoção em DOIS PASSOS (aceitar → entregar) + dossiê do tutor.
+-- pendente → aprovada (aceita; combina por WhatsApp) → entregue (transfere tudo).
+-- A transferência de posse+tag só roda em 'entregue' (ver SolicitacaoController).
+
+begin;
+
+alter table public.solicitacoes_adocao drop constraint if exists solicitacoes_adocao_status_check;
+alter table public.solicitacoes_adocao add constraint solicitacoes_adocao_status_check
+  check (status in ('pendente', 'aprovada', 'entregue', 'recusada'));
+
+alter table public.solicitacoes_adocao
+  add column if not exists entregue_em timestamptz;
+
+-- Dossiê do tutor (nível de perfil). Arquivos vão para o bucket PRIVADO
+-- 'documentos'; guardamos só o path e geramos signed URL sob demanda.
+alter table public.profiles
+  add column if not exists documento_tipo   text check (documento_tipo is null or documento_tipo in ('RG', 'CNH')),
+  add column if not exists documento_path    text,
+  add column if not exists comprovante_path  text;
+
+commit;
+

@@ -40,35 +40,25 @@ export const TagController = {
     // Aceita GET (leitura simples) e POST (com { latitude, longitude } capturados pelo navegador).
     async lerTag(req, res) {
         try {
-            const { smart_tag_id, ongSlug } = req.params; // smart_tag_id é o código da Patinha
+            const { smart_tag_id } = req.params; // smart_tag_id é o código da Patinha
             const { latitude, longitude } = req.body || {};
 
-            let consultaTag = supabaseAdmin.from('tags').select('animal_id, ong_id').eq('codigo', smart_tag_id);
+            // Desde a 023 o código é GLOBAL e único (nima-0001): a busca é só por
+            // ele, sem slug de ONG. Normaliza para minúsculo — a URL gravada na
+            // tag é minúscula, mas alguém pode digitar em maiúsculas no app.
+            const codigo = String(smart_tag_id || '').trim().toLowerCase();
 
-            if (ongSlug) {
-                const { data: ong } = await supabaseAdmin
-                    .from('profiles').select('id').eq('slug', ongSlug).maybeSingle();
-                if (!ong) return res.status(404).json({ error: 'ONG não encontrada.' });
-                consultaTag = consultaTag.eq('ong_id', ong.id);
-            }
-
-            const { data: encontradas, error: tagErr } = await consultaTag;
+            const { data: tag, error: tagErr } = await supabaseAdmin
+                .from('tags').select('animal_id').eq('codigo', codigo).maybeSingle();
             if (tagErr) throw tagErr;
 
-            if (!ongSlug && (encontradas || []).length > 1) {
-                return res.status(409).json({
-                    error: 'Este código existe em mais de uma ONG. Use o link completo da Patinha, com o código da ONG.',
-                });
-            }
-
-            const tag = (encontradas || [])[0] ?? null;
             if (tag && !tag.animal_id) {
                 return res.status(404).json({ error: 'Patinha ainda não vinculada a um pet.' });
             }
 
             const query = tag && tag.animal_id
                 ? supabaseAdmin.from('animais').select('*').eq('id', tag.animal_id)
-                : supabaseAdmin.from('animais').select('*').eq('smart_tag_id', smart_tag_id);
+                : supabaseAdmin.from('animais').select('*').eq('smart_tag_id', codigo);
             const { data: animal, error } = await query.maybeSingle();
             if (error) throw error;
             if (!animal) return res.status(404).json({ error: 'Tag não vinculada a nenhum animal.' });
@@ -98,14 +88,15 @@ export const TagController = {
                     '*, animal:animais(id, nome, especie, status_posse), '
                     + 'tutor:profiles!tags_tutor_id_fkey(id, nome, email), '
                     + 'reservada:profiles!tags_reservado_para_fkey(id, nome, email), '
-                    + 'ong:profiles!tags_ong_id_fkey(id, nome, slug)'
+                    + 'ong:profiles!tags_ong_id_fkey(id, nome)'
                 )
                 .eq('ong_id', req.ongId)
                 .order('numero', { ascending: true });
             if (error) throw error;
+            // Desde a 023 o código é global e único: a URL é só /tags/<codigo>.
             return res.json((data || []).map((t) => ({
                 ...t,
-                url_publica: t.ong?.slug ? `/tag/${t.ong.slug}/${t.codigo}` : `/tag/${t.codigo}`,
+                url_publica: `/tags/${t.codigo}`,
             })));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao listar Patinhas.', details: error.message });
@@ -191,15 +182,16 @@ export const TagController = {
                 .from('tags')
                 .select(
                     '*, animal:animais(id, nome, especie, fotos), '
-                    + 'ong:profiles!tags_ong_id_fkey(id, nome, slug)'
+                    + 'ong:profiles!tags_ong_id_fkey(id, nome)'
                 )
                 .eq('tutor_id', req.userId)
                 .order('recebida_em', { ascending: false });
             if (error) throw error;
 
+            // Desde a 023 o código é global e único: a URL é só /tags/<codigo>.
             return res.json((data || []).map((t) => ({
                 ...t,
-                url_publica: t.ong?.slug ? `/tag/${t.ong.slug}/${t.codigo}` : `/tag/${t.codigo}`,
+                url_publica: `/tags/${t.codigo}`,
             })));
         } catch (error) {
             return res.status(500).json({ error: 'Erro ao listar suas Patinhas.', details: error.message });
@@ -209,35 +201,15 @@ export const TagController = {
     /** Resgate da Patinha pelo tutor */
     async resgatar(req, res) {
         try {
-            const codigo = String(req.body.codigo || '').trim();
-            const { ongSlug } = req.body;
+            // Desde a 023 o código é global e único (nima-0001): busca direta,
+            // sem slug de ONG. Normaliza minúsculo (o tutor pode digitar em caixa alta).
+            const codigo = String(req.body.codigo || '').trim().toLowerCase();
             if (!codigo) return res.status(400).json({ error: 'Digite o código da Patinha.' });
 
-            let consulta = supabaseAdmin
-                .from('tags').select('id, codigo, ong_id, tutor_id, reservado_para').eq('codigo', codigo);
-
-            if (ongSlug) {
-                const { data: ong } = await supabaseAdmin
-                    .from('profiles').select('id').eq('slug', ongSlug).maybeSingle();
-                if (!ong) return res.status(404).json({ error: 'ONG não encontrada.' });
-                consulta = consulta.eq('ong_id', ong.id);
-            }
-
-            const { data: encontradas, error: bErr } = await consulta;
+            const { data: tag, error: bErr } = await supabaseAdmin
+                .from('tags').select('id, codigo, ong_id, tutor_id, reservado_para')
+                .eq('codigo', codigo).maybeSingle();
             if (bErr) throw bErr;
-
-            let candidatas = encontradas || [];
-            if (candidatas.length > 1) {
-                const minhas = candidatas.filter((t) => t.reservado_para === req.userId);
-                if (minhas.length === 1) candidatas = minhas;
-                else {
-                    return res.status(409).json({
-                        error: 'Este código existe em mais de uma ONG. Informe qual ONG entregou a Patinha.',
-                    });
-                }
-            }
-
-            const tag = candidatas[0] ?? null;
             if (!tag) return res.status(404).json({ error: 'Não encontramos uma Patinha com esse código.' });
 
             if (tag.tutor_id === req.userId) {

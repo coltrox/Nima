@@ -28,6 +28,8 @@ router.delete('/animais/meus/:id', verificarToken, AnimalController.removerMeu);
 // Carteira de vacinação editável pelo TUTOR — só nos pets dele (cadastrados ou
 // adotados, ambos com tutor_id = req.userId). Antes de '/animais/:id'.
 router.put('/animais/meus/:id/vacinas', verificarToken, AnimalController.atualizarVacinasMeu);
+// Foto do pet do tutor (upload multipart). Escopo por tutor_id no controller.
+router.post('/animais/meus/:id/fotos', verificarToken, upload.single('foto'), AnimalController.adicionarFotoMeu);
 
 // Match sob demanda (adotante × este pet): GET traz o salvo, POST calcula/salva.
 router.get('/animais/:id/match', verificarToken, MatchController.obter);

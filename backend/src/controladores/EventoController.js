@@ -349,6 +349,78 @@ export const EventoController = {
         }
     },
 
+    /**
+     * TRANSFERE uma Patinha do estoque da ONG direto para a posse de um
+     * voluntário com presença confirmada no evento (decisão do usuário
+     * 2026-07-31: "botão transferir patinha → 1 patinha vai pra posse do tutor").
+     *
+     * Diferente do pedido de Patinha (que RESERVA e exige o tutor digitar o
+     * código), aqui a ONG entrega em mãos no próprio evento — não há dúvida de
+     * posse, então a tag vai direto para `tutor_id`. O tutor depois vincula ao
+     * pet dele. Registra um `pedidos_patinha` (origem 'evento') para histórico e
+     * para a trava de uma Patinha por presença/evento.
+     */
+    async transferirPatinha(req, res) {
+        try {
+            const { id } = req.params; // participacao_id
+
+            const alvo = await carregarParticipacao(id, req.ongId);
+            if (alvo.erro) return res.status(alvo.status).json({ error: alvo.erro });
+            if (!alvo.participacao.presente) {
+                return res.status(400).json({ error: 'Confirme a presença deste voluntário antes de transferir a Patinha.' });
+            }
+
+            const tutorId = alvo.participacao.usuario_id;
+            const eventoId = alvo.evento.id;
+
+            // Uma Patinha por presença: se já houve entrega (pedido não recusado)
+            // para esta dupla tutor×evento, barra antes de mexer no estoque.
+            const { data: jaTem } = await supabaseAdmin
+                .from('pedidos_patinha').select('id')
+                .eq('tutor_id', tutorId).eq('evento_id', eventoId).neq('status', 'recusado').maybeSingle();
+            if (jaTem) {
+                return res.status(409).json({ error: 'Este voluntário já recebeu uma Patinha por este evento.' });
+            }
+
+            // Primeira Patinha livre do estoque da ONG (sem pet, sem dono, sem reserva).
+            const { data: livre, error: lErr } = await supabaseAdmin
+                .from('tags').select('id, codigo, numero')
+                .eq('ong_id', req.ongId).is('animal_id', null).is('tutor_id', null).is('reservado_para', null)
+                .order('numero', { ascending: true }).limit(1).maybeSingle();
+            if (lErr) throw lErr;
+            if (!livre) {
+                return res.status(400).json({ error: 'Sua ONG não tem Patinhas livres no estoque.' });
+            }
+
+            // Transfere a posse (conditional update evita corrida entre dois cliques).
+            const { data: tag, error: tErr } = await supabaseAdmin
+                .from('tags')
+                .update({ tutor_id: tutorId, reservado_para: null, recebida_em: new Date().toISOString() })
+                .eq('id', livre.id).is('tutor_id', null).is('reservado_para', null)
+                .select('id, codigo, numero').maybeSingle();
+            if (tErr) throw tErr;
+            if (!tag) return res.status(409).json({ error: 'Essa Patinha acabou de sair do estoque. Tente de novo.' });
+
+            // Histórico + trava de duplicidade (pedidos_patinha_evento_unico). Best-effort:
+            // a transferência já aconteceu; se o registro falhar, não desfazemos a posse.
+            const { data: pedido } = await supabaseAdmin
+                .from('pedidos_patinha')
+                .insert({ tutor_id: tutorId, ong_id: req.ongId, origem: 'evento', evento_id: eventoId, tag_id: tag.id, status: 'entregue' })
+                .select().maybeSingle();
+
+            await registrarAtividade(req, {
+                acao: 'evento.patinha',
+                alvoTipo: 'participacao_evento',
+                alvoId: id,
+                descricao: `transferiu a Patinha ${tag.codigo} a um voluntário no evento "${alvo.evento.titulo}"`,
+            });
+
+            return res.json({ message: `Patinha ${tag.codigo} transferida.`, tag, pedido: pedido ?? null });
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao transferir a Patinha.', details: error.message });
+        }
+    },
+
     // ---------------------------------------------------------------- TUTOR
 
     /** Agenda pública: eventos ativos que ainda não terminaram. */

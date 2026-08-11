@@ -212,6 +212,42 @@ export const AnimalController = {
         }
     },
 
+    // Upload de foto para um pet DO TUTOR (cadastrado ou adotado por ele).
+    // Escopo por tutor_id; pet de outro devolve 404. Bucket público 'animais'.
+    async adicionarFotoMeu(req, res) {
+        try {
+            const { id } = req.params;
+            if (!req.file) return res.status(400).json({ error: 'Arquivo "foto" não enviado.' });
+
+            const { data: animal, error: aErr } = await supabaseAdmin
+                .from('animais').select('id, tutor_id, fotos').eq('id', id).maybeSingle();
+            if (aErr) throw aErr;
+            if (!animal || animal.tutor_id !== req.userId) {
+                return res.status(404).json({ error: 'Pet não encontrado.' });
+            }
+
+            const ext = (req.file.mimetype.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+            const caminho = `${id}/${randomUUID()}.${ext}`;
+
+            const { error: upErr } = await supabaseAdmin.storage
+                .from('animais')
+                .upload(caminho, req.file.buffer, { contentType: req.file.mimetype, upsert: false });
+            if (upErr) throw upErr;
+
+            const { data: pub } = supabaseAdmin.storage.from('animais').getPublicUrl(caminho);
+            const novasFotos = [...(animal.fotos || []), pub.publicUrl];
+
+            const { data, error } = await supabaseAdmin
+                .from('animais').update({ fotos: novasFotos }).eq('id', id).eq('tutor_id', req.userId)
+                .select().single();
+            if (error) throw error;
+
+            return res.status(201).json(mapAnimal(data));
+        } catch (error) {
+            return res.status(500).json({ error: 'Erro ao enviar foto.', details: error.message });
+        }
+    },
+
     // Animais da ONG logada (para o painel gerenciar o próprio acervo).
     //
     // Inclui os que ela JÁ DEU para adoção: ao aprovar, o animal perde `ong_id`

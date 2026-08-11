@@ -10,7 +10,9 @@ router.get('/solicitacoes/minhas', verificarToken, SolicitacaoController.listarM
 
 // ONG/desenvolvedor: triagem (com dossiê + IA) e decisão
 router.get('/solicitacoes', verificarToken, verificarCargo(['ong', 'desenvolvedor']), SolicitacaoController.listarDaOng);
-// Ler o dossiê é liberado a todo membro; DECIDIR é que exige permissão.
+// Ler o dossiê é liberado a todo membro; DECIDIR (aceitar/recusar) exige permissão.
 router.put('/solicitacoes/:id', verificarToken, verificarCargo(['ong', 'desenvolvedor']), exigirPermissao('candidaturas'), SolicitacaoController.decidir);
+// Passo 2: marcar como ENTREGUE (transfere posse + tag). Mesma permissão de decidir.
+router.put('/solicitacoes/:id/entregar', verificarToken, verificarCargo(['ong', 'desenvolvedor']), exigirPermissao('candidaturas'), SolicitacaoController.entregar);
 
 export default router;

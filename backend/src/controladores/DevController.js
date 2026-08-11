@@ -283,7 +283,6 @@ export const DevController = {
         try {
             const { ong_id } = req.body;
             const quantidade = parseInt(req.body.quantidade, 10);
-            const prefixo = String(req.body.prefixo || 'NIMA-').trim();
 
             if (!ong_id) return res.status(400).json({ message: "Informe a ONG (ong_id)." });
             if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 200) {
@@ -298,9 +297,9 @@ export const DevController = {
                 return res.status(404).json({ message: "ONG não encontrada." });
             }
 
-            // Continua a numeração a partir do maior código existente com esse prefixo.
-            const { data: existentes } = await supabaseAdmin
-                .from('tags').select('codigo').ilike('codigo', `${prefixo}%`);
+            // Desde a 023 o código é GLOBAL e único (nima-0001): a numeração vem
+            // do maior código existente no sistema inteiro, não por ONG/prefixo.
+            const { data: existentes } = await supabaseAdmin.from('tags').select('codigo');
             let maiorN = 0;
             for (const t of existentes || []) {
                 const m = String(t.codigo).match(/(\d+)\s*$/);
@@ -312,7 +311,7 @@ export const DevController = {
             let tentativas = 0;
             while (criadas.length < quantidade && tentativas < quantidade * 6) {
                 n += 1; tentativas += 1;
-                const codigo = `${prefixo}${String(n).padStart(4, '0')}`;
+                const codigo = `nima-${String(n).padStart(4, '0')}`;
                 const { data, error } = await supabaseAdmin
                     .from('tags').insert({ codigo, ong_id }).select().single();
                 if (error) {
@@ -347,15 +346,14 @@ export const DevController = {
     },
 
     /**
-     * Define a QUANTIDADE total de Patinhas de uma ONG (não incrementa).
+     * Define a quantidade de Patinhas de uma ONG — SOMENTE ADICIONA.
      *
-     * Pedido do usuário: "se eu colocar 10, a ong vai ficar com 10 patinhas, se
-     * eu colocar 8 vai diminuir duas, e vai continuar em ordem 1..8".
-     *
-     * Regra de segurança: uma Patinha já vinculada a um pet NÃO é apagada em
-     * silêncio — ela está fisicamente na coleira de um animal e o link público
-     * /tag/... pararia de funcionar. Se a redução esbarrar numa dessas, a
-     * operação é recusada com a lista do que trava.
+     * Decisão do usuário (2026-07-31): "depois de dar uma Patinha pra ONG não dá
+     * pra remover, só adicionar". Uma Patinha entregue/reservada/na coleira de um
+     * pet está no mundo real e não volta ao estoque; e reduzir o estoque não faz
+     * sentido de negócio. Então: se a quantidade pedida for MAIOR que o total
+     * atual, criam-se as novas; se for igual ou menor, nada é removido — a
+     * operação é recusada explicando que só dá para adicionar.
      */
     definirQuantidadeTags: async (req, res) => {
         try {
@@ -367,28 +365,11 @@ export const DevController = {
             }
 
             const { data: ong, error: ongErr } = await supabaseAdmin
-                .from('profiles').select('id, cargo, slug, ong_id, prefixo_tag').eq('id', ongId).maybeSingle();
+                .from('profiles').select('id, cargo, slug, ong_id').eq('id', ongId).maybeSingle();
             if (ongErr) throw ongErr;
             // Estoque de Patinhas é da INSTITUIÇÃO (ong_id nulo), não de membro.
             if (!ong || ong.cargo !== 'ong' || ong.ong_id) {
                 return res.status(404).json({ message: "ONG não encontrada." });
-            }
-
-            // Prefixo do código (migração 018). Fica GRAVADO na ONG: se viesse
-            // só no body, mexer na quantidade sem reenviá-lo criaria códigos
-            // com prefixo diferente dentro do mesmo estoque.
-            let prefixo = ong.prefixo_tag || 'NIMA';
-            if (req.body.prefixo !== undefined) {
-                const bruto = String(req.body.prefixo).trim().replace(/-+$/, '');
-                if (!/^[A-Za-z0-9]{2,12}$/.test(bruto)) {
-                    return res.status(400).json({
-                        message: "O prefixo deve ter de 2 a 12 letras ou números, sem espaços (ex.: NIMA, PATAS).",
-                    });
-                }
-                prefixo = bruto.toUpperCase();
-                if (prefixo !== ong.prefixo_tag) {
-                    await supabaseAdmin.from('profiles').update({ prefixo_tag: prefixo }).eq('id', ongId);
-                }
             }
 
             const { data: atuais, error: listErr } = await supabaseAdmin
@@ -401,44 +382,35 @@ export const DevController = {
             let removidas = 0;
 
             if (quantidade > total) {
+                // Desde a 023 o código é GLOBAL e único (nima-0001): a numeração
+                // do código NÃO é a da ONG (numero, 1..N), e sim a próxima da
+                // sequência global. `numero` continua sendo a posição na lista
+                // desta ONG; `codigo` puxa do maior código já existente.
+                const { data: todas } = await supabaseAdmin.from('tags').select('codigo');
+                let maxGlobal = 0;
+                for (const t of todas || []) {
+                    const m = String(t.codigo).match(/(\d+)\s*$/);
+                    if (m) maxGlobal = Math.max(maxGlobal, parseInt(m[1], 10));
+                }
                 const novas = [];
-                for (let n = total + 1; n <= quantidade; n += 1) {
+                for (let n = total + 1, i = 1; n <= quantidade; n += 1, i += 1) {
                     novas.push({
                         ong_id: ongId,
                         numero: n,
-                        codigo: `${prefixo}-${String(n).padStart(4, '0')}`,
+                        codigo: `nima-${String(maxGlobal + i).padStart(4, '0')}`,
                     });
                 }
                 const { error } = await supabaseAdmin.from('tags').insert(novas);
                 if (error) throw error;
                 criadas = novas.length;
             } else if (quantidade < total) {
-                const excedentes = (atuais || []).filter((t) => t.numero > quantidade);
-
-                // Uma Patinha some do banco, mas NÃO some do mundo. Se ela está
-                // na coleira de um pet, entregue a um tutor ou prometida a
-                // alguém, apagar quebraria o link impresso na tag física.
-                // Desde a 018 "em uso" inclui as que já saíram da posse da ONG.
-                const emUso = excedentes.filter((t) => t.animal_id || t.tutor_id || t.reservado_para);
-
-                if (emUso.length) {
-                    const motivo = (t) => (
-                        t.tutor_id ? 'já entregue a um tutor'
-                            : t.reservado_para ? 'reservada para um tutor'
-                                : 'vinculada a um pet'
-                    );
-                    return res.status(409).json({
-                        message: `Não dá para reduzir para ${quantidade}: ${emUso.length} Patinha(s) nessa faixa ainda estão em uso.`,
-                        bloqueadas: emUso.map((t) => ({
-                            id: t.id, codigo: t.codigo, numero: t.numero, motivo: motivo(t),
-                        })),
-                    });
-                }
-
-                const { error } = await supabaseAdmin
-                    .from('tags').delete().in('id', excedentes.map((t) => t.id));
-                if (error) throw error;
-                removidas = excedentes.length;
+                // Add-only: não removemos Patinhas. Uma vez emitida, a Patinha é
+                // um objeto físico que pode estar numa coleira, entregue ou
+                // reservado — reduzir o estoque só criaria inconsistência.
+                return res.status(409).json({
+                    message: `A ONG já tem ${total} Patinha(s). Não é possível remover — só adicionar. Informe um número maior que ${total}.`,
+                    total,
+                });
             }
 
             const { data: finais } = await supabaseAdmin
@@ -450,7 +422,6 @@ export const DevController = {
                 criadas,
                 removidas,
                 slug: ong.slug,
-                prefixo,
                 tags: finais || [],
             });
         } catch (error) {

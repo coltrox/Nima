@@ -18,6 +18,8 @@ router.get('/eventos/participacoes', soOng, EventoController.participacoesDaOng)
 router.put('/eventos/participacoes/:id', [...soOng, exigirPermissao('eventos')], EventoController.decidirParticipacao);
 // Marcar presença é o passo que libera a Patinha — por isso é escrita, com permissão.
 router.put('/eventos/participacoes/:id/presenca', [...soOng, exigirPermissao('eventos')], EventoController.marcarPresenca);
+// Transferir uma Patinha do estoque direto pra posse do voluntário presente.
+router.post('/eventos/participacoes/:id/patinha', [...soOng, exigirPermissao('eventos')], EventoController.transferirPatinha);
 
 router.post('/eventos', [...soOng, exigirPermissao('eventos')], EventoController.criar);
 router.put('/eventos/:id', [...soOng, exigirPermissao('eventos')], EventoController.atualizar);

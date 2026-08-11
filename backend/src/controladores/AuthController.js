@@ -1,4 +1,5 @@
 import supabaseAdmin, { criarClientAuth } from '../config/supabaseClient.js';
+import { subirDocumento, urlAssinada } from '../servicos/documentos.js';
 
 const CARGOS_VALIDOS = ['usuario', 'ong', 'desenvolvedor'];
 
@@ -225,22 +226,33 @@ export const AuthController = {
         try {
             const { data: profile, error } = await supabaseAdmin
                 .from('profiles')
-                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram')
+                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram, documento_tipo, documento_path, comprovante_path')
                 .eq('id', req.userId)
                 .single();
 
             if (error || !profile) return res.status(404).json({ message: "Usuário não encontrado" });
 
-            res.json(profile);
+            // O dono vê os próprios documentos por signed URL curta; nunca expomos
+            // o path bruto do bucket privado. `*_enviado` deixa a UI mostrar o
+            // "✓ enviado" sem baixar o arquivo.
+            const { documento_path, comprovante_path, ...limpo } = profile;
+            res.json({
+                ...limpo,
+                documento_enviado: !!documento_path,
+                comprovante_enviado: !!comprovante_path,
+                documento_url: await urlAssinada(documento_path),
+                comprovante_url: await urlAssinada(comprovante_path),
+            });
         } catch (error) {
             res.status(500).json({ message: "Erro ao buscar perfil" });
         }
     },
 
     // Atualiza dados do próprio perfil (ONG configura PIX/geo/links aqui). Não altera email/cpf/cargo.
+    // O tutor também informa aqui o tipo do documento (RG/CNH); o arquivo em si sobe por /auth/documentos.
     updateProfile: async (req, res) => {
         try {
-            const permitidos = ['nome', 'telefone', 'cnpj', 'endereco', 'latitude', 'longitude', 'pix_key', 'whatsapp', 'instagram'];
+            const permitidos = ['nome', 'telefone', 'cnpj', 'endereco', 'latitude', 'longitude', 'pix_key', 'whatsapp', 'instagram', 'documento_tipo'];
             const patch = {};
             for (const campo of permitidos) {
                 if (campo in req.body) patch[campo] = req.body[campo];
@@ -248,18 +260,49 @@ export const AuthController = {
             if (Object.keys(patch).length === 0) {
                 return res.status(400).json({ message: "Nenhum campo válido para atualizar." });
             }
+            if ('documento_tipo' in patch && patch.documento_tipo && !['RG', 'CNH'].includes(patch.documento_tipo)) {
+                return res.status(400).json({ message: "documento_tipo deve ser 'RG' ou 'CNH'." });
+            }
 
             const { data, error } = await supabaseAdmin
                 .from('profiles')
                 .update(patch)
                 .eq('id', req.userId)
-                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram')
+                .select('id, nome, email, cpf, cargo, telefone, cnpj, endereco, latitude, longitude, pix_key, whatsapp, instagram, documento_tipo')
                 .single();
 
             if (error) throw error;
             return res.json(data);
         } catch (error) {
             return res.status(500).json({ message: "Erro ao atualizar perfil", error: error.message });
+        }
+    },
+
+    // Upload de um documento do dossiê para o bucket PRIVADO. `tipo` = 'documento'
+    // (RG/CNH) ou 'comprovante' (comprovante de endereço). Grava o path no perfil
+    // e devolve uma signed URL curta para a UI confirmar o envio.
+    uploadDocumento: async (req, res) => {
+        try {
+            const tipo = String(req.body.tipo || '').trim();
+            if (!['documento', 'comprovante'].includes(tipo)) {
+                return res.status(400).json({ message: "tipo deve ser 'documento' ou 'comprovante'." });
+            }
+            if (!req.file) return res.status(400).json({ message: 'Arquivo "arquivo" não enviado.' });
+
+            const caminho = await subirDocumento(req.userId, tipo, req.file);
+            const coluna = tipo === 'documento' ? 'documento_path' : 'comprovante_path';
+
+            const { error } = await supabaseAdmin
+                .from('profiles').update({ [coluna]: caminho }).eq('id', req.userId);
+            if (error) throw error;
+
+            return res.status(201).json({
+                message: 'Documento enviado.',
+                tipo,
+                url: await urlAssinada(caminho),
+            });
+        } catch (error) {
+            return res.status(500).json({ message: "Erro ao enviar documento", error: error.message });
         }
     },
 
