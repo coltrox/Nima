@@ -108,7 +108,34 @@ export function analisarAdocaoDeterministica(q = {}, pet = {}, tags = null) {
     score -= 14; contras.push('Pet ativo com rotina de pouco tempo/passeio — risco de ansiedade.');
   }
 
+  // Gato em apartamento sem tela. O questionário já distinguia 'com-tela' de
+  // 'sem-tela', mas a análise ignorava o dado — e é justamente o ponto de
+  // atenção mais comum na adoção de gatos, pelo risco de queda. Não
+  // desqualifica a adoção: a prática das ONGs é aceitar mediante compromisso de
+  // instalar a tela antes da entrega, e é isso que o parecer passa a registrar.
+  if (especie.includes('gato') && palavras.includes('sem-tela')) {
+    score -= 16;
+    contras.push('Apartamento sem tela de proteção com gato: há risco de queda. A adoção continua viável, porém condicionada à instalação das telas antes da entrega — registre o compromisso do adotante por escrito.');
+  } else if (especie.includes('gato') && palavras.includes('com-tela')) {
+    score += 6;
+    pros.push('Apartamento já telado, condição adequada para gato.');
+  }
+
+  // Alergia a pelos declarada na residência. Também era coletada e ignorada.
+  if (palavras.includes('alergia-pelos')) {
+    score -= 18;
+    contras.push('Há relato de alergia a pelos na residência. Confirme se houve orientação médica e se o adotante está ciente das medidas necessárias: limpeza frequente, restrição de acesso ao quarto e acompanhamento do quadro.');
+    if (especie.includes('gato') && palavras.includes('sem-tela')) {
+      score -= 5;
+      contras.push('Alergia a pelos somada a apartamento sem tela: são duas condições a resolver antes da entrega. Convém registrar ambas no termo de adoção.');
+    }
+  }
+
   if (palavras.includes('tem-criancas') && inclui(temperamento, 'dócil', 'docil', 'calm', 'crianç', 'crianc')) { score += 6; pros.push('Temperamento adequado para casa com crianças.'); }
+  else if (palavras.includes('tem-criancas') && petAtivo) {
+    score -= 8;
+    contras.push('Casa com crianças e pet de temperamento agitado: recomenda-se apresentação supervisionada antes da entrega definitiva.');
+  }
   if (palavras.includes('experiente')) { score += 5; pros.push('Adotante experiente.'); }
   else if (palavras.includes('iniciante') && petAtivo) { score -= 5; contras.push('Adotante iniciante com pet mais exigente.'); }
   if (palavras.includes('tem-reserva-vet')) { score += 4; pros.push('Possui reserva para custos veterinários.'); }
