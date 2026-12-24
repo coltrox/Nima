@@ -1,0 +1,82 @@
+/* =========================================================
+   NIMA — estilos globais
+   (substitui o CSS de exemplo que vinha no template do Vite)
+   ========================================================= */
+
+:root {
+  /* Cores */
+  --sand: #fff3e4;        /* areia quente — fundo da landing */
+  --paper: #ffffff;       /* seções e cartões */
+  --ink: #0c2340;         /* azul Nima escuro — texto e footer */
+  --ink-soft: #5b6b84;    /* texto de apoio */
+  --ink-line: rgba(12, 35, 64, 0.22);
+  --line: rgba(12, 35, 64, 0.1);
+  --blue: #0151c8;        /* azul do logo Nima — ação */
+  --blue-deep: #013fa0;   /* azul mais fundo — hover */
+  --blue-line: rgba(1, 81, 200, 0.22);
+  --navy: #0b1e45;        /* azul-marinho da patinha — acento */
+  --sky: #e6efff;         /* azul claro de fundo de ícones */
+  --honey: #ffc24b;       /* mel — destaque quente */
+  --moss: #1f9d6b;        /* verde do score de afinidade */
+
+  /* Tipografia */
+  --display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+  --body: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  overflow-x: clip;
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px; /* compensa a navbar fixa nas âncoras */
+}
+
+body {
+  margin: 0;
+  background: var(--sand);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.5;
+  /* clip, nunca hidden: overflow-x:hidden mata position:sticky */
+  overflow-x: clip;
+}
+
+#root {
+  min-height: 100svh;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+/* Foco visível para navegação por teclado */
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
