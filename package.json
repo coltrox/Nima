@@ -1,0 +1,15 @@
+{
+  "name": "nima",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev": "node scripts/dev.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix web run dev",
+    "dev:app": "npm --prefix app start"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
