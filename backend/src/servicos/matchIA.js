@@ -3,7 +3,7 @@
 // PRINCÍPIO: cada fluxo tenta o webhook do n8n e, se ele não estiver
 // configurado/no ar, usa um FALLBACK DETERMINÍSTICO em Node. Mesmo contrato de
 // saída nos dois caminhos, então a demo funciona sem LLM e ligar o n8n depois
-// é drop-in. Ver docs/superpowers/specs/2026-07-23-n8n-vitrine-adocao-design.md
+// é drop-in.
 //
 // Importadores: questionarioController (Fluxo 1), SolicitacaoController (Fluxo 2),
 // recomendacaoService (reusa gerarPalavrasChave para o ranking).

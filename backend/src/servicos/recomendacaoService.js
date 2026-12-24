@@ -5,7 +5,7 @@
 // do raio é a lat/long do tutor; o "onde" do pet é a lat/long da ONG dona.
 //
 // Importadores: AnimalController.recomendados (o feed) e questionarioController
-// (prévia ao salvar). Ver docs/superpowers/specs/2026-07-23-n8n-vitrine-adocao-design.md
+// (prévia ao salvar).
 import supabaseAdmin from '../config/supabaseClient.js';
 
 const norm = (s) => (s ?? '').toString().toLowerCase().trim();

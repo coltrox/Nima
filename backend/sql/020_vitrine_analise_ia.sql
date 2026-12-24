@@ -4,7 +4,6 @@
 -- N8N_*_WEBHOOK_URL estiver configurada; sem ela, o backend usa um fallback
 -- determinístico. As colunas são as mesmas nos dois caminhos.
 --
--- Ver docs/superpowers/specs/2026-07-23-n8n-vitrine-adocao-design.md
 
 begin;
 

@@ -2,7 +2,7 @@
 
 O projeto atual (`zhlvrbaupzhjzsyzpbyz`) vira o **de testes**. Este guia cria um
 **projeto novo, limpo, pra produção**. Só o passo 1 é seu (exige login na sua
-conta Supabase — o Claude não cria projeto por você). O resto é copiar/colar.
+conta Supabase). O resto é copiar/colar.
 
 > **NÃO delete o projeto de testes.** Ele fica como ambiente de dev.
 
