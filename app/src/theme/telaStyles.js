@@ -5,7 +5,7 @@
 // dividem o mesmo esqueleto — cabeçalho, card de lista, botão, badge —, então
 // um arquivo só evita sete cópias do mesmo CSS.
 import { StyleSheet, Dimensions, Platform } from 'react-native';
-import { BRAND } from './index';
+import { BRAND } from '.';
 
 const { width } = Dimensions.get('window');
 export const PAD = width * 0.055;

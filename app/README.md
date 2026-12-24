@@ -6,7 +6,6 @@ Aplicativo de celular do Nima, para tutores e ONGs.
 
 - **React Native** e **Expo**
 - **React Navigation**, para as telas
-- **Styled Components**, para o visual
 - **Expo Location** e **Expo Image Picker**, para o GPS e a câmera
 - **Axios**, para falar com a API
 

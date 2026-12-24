@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Syringe, Nfc, RefreshCw, PawPrint, UserRound, Trash2 } from 'lucide-react';
 import { animalService } from '../../../services/animalService';
 import { tagsService } from '../../../services/tagsService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const STATUS_TONE = { 'Disponível': 'green', 'Adotado': 'blue', 'Desaparecido': 'amber' };
 const STATUS_OPS = ['Disponível', 'Adotado', 'Desaparecido'];

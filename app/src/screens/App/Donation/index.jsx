@@ -5,10 +5,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Navbar from '../../components/NavBar/navbar';
-import Logo from '../../components/Logo';
-import Campo from '../../components/Campo';
-import { Carregando, Erro, Vazio } from '../../components/Estado';
+import Navbar from '../../../components/NavBar';
+import Logo from '../../../components/Logo';
+import Campo from '../../../components/Campo';
+import { Carregando, Erro, Vazio } from '../../../components/Estado';
 import { BRAND } from '../../../theme';
 import t from '../../../theme/telaStyles';
 import { ms, fs, getPad } from '../../../theme/units';

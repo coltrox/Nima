@@ -6,7 +6,7 @@ import Landing from './pages/Landing/index.jsx';
 import ParaOngs from './pages/Ong/ParaOngs/index.jsx';
 import LoginScreen from './pages/Auth/Login/index.jsx';
 import OngRegister from './pages/Auth/OngRegister/index.jsx';
-import DevDashboard from './pages/Home/Dev/DevDashboard.jsx';
+import DevDashboard from './pages/Dev/DevDashboard.jsx';
 import OngPainel from './pages/Ong/Painel/OngPainel.jsx';
 import TagRedirect from './pages/Publico/TagRedirect.jsx';
 import PetFicha from './pages/Publico/PetFicha.jsx';

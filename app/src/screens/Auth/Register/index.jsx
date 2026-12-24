@@ -14,10 +14,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
-import authService from '../authService';
-import Logo from '../../components/Logo';
+import authService from '../../../services/authService';
+import Logo from '../../../components/Logo';
 // Renomeado no import: já existe um wrapper local chamado `Campo` neste arquivo.
-import CampoTexto from '../../components/Campo';
+import CampoTexto from '../../../components/Campo';
 import { BRAND } from '../../../theme';
 
 // Máscara visual 000.000.000-00 — o authService limpa antes de enviar.

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Users, Mail, Phone, Trash2, Check, X, RotateCcw } from 'lucide-react';
 import { voluntariadoService } from '../../../services/voluntariadoService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const vazio = { titulo: '', descricao: '', total_vagas: '' };
 

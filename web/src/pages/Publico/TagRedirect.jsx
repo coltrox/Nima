@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { PawPrint } from 'lucide-react';
 import { petService } from '../../services/petService';
-import { Spinner } from '../Panel/panelStyles';
+import { Spinner } from '../../components/Painel/panelStyles';
 
 // /tag/:codigo — lê a Patinha (com geo, se permitido) e redireciona pra ficha do pet.
 export default function TagRedirect() {

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import Campo from '../../components/Campo';
+import Campo from '../../../components/Campo';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import perfilService from '../../../services/perfilService';

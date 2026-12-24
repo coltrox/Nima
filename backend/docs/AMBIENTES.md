@@ -11,7 +11,7 @@ Dois bancos Supabase separados. **Nunca desenvolva direto na produção.**
 | Web/painel | `npm run dev` com `VITE_API_URL=http://localhost:3000/api` | Hostinger com `VITE_API_URL` = Render |
 
 ## Rodar em TESTE (dev)
-1. **backend**: `npm run dev` (nima-backend) — usa o `.env` local (Supabase de testes).
+1. **backend**: `npm run dev` (pasta `backend`) — usa o `.env` local (Supabase de testes).
 2. **n8n** (opcional, pra IA com GPT): `npx n8n` e ativar os 2 workflows. Sem ele, a IA cai no determinístico.
 3. **app**: `npx expo start` — o `api.js` aponta pro backend local automaticamente.
 4. Mexe à vontade: só o banco de **testes** é afetado.

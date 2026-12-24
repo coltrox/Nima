@@ -1,7 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { PawPrint, ClipboardList, PiggyBank, Users, Nfc, UserCog, History, Inbox, CalendarDays } from 'lucide-react';
-import PanelLayout from '../../Panel/PanelLayout';
+import PanelLayout from '../../../components/Painel/PanelLayout';
 import { useAuth } from '../../../contexts/AuthContext';
 import Animais from './Animais';
 import Candidaturas from './Candidaturas';

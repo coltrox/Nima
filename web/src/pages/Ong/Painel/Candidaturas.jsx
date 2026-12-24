@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X, Mail, Phone, Sparkles, ClipboardList, ChevronDown, FileText, MapPin, MessageCircle, PackageCheck } from 'lucide-react';
 import { solicitacaoService } from '../../../services/solicitacaoService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const STATUS_TONE = { pendente: 'amber', aprovada: 'green', entregue: 'blue', recusada: 'red' };
 const STATUS_ROTULO = { pendente: 'pendente', aprovada: 'aceita', entregue: 'entregue', recusada: 'recusada' };

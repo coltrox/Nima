@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Nfc, Check, X, Send, Gift, Inbox } from 'lucide-react';
 import { tagsService } from '../../../services/tagsService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 // Pedidos de Patinha feitos pelos tutores no app.
 //

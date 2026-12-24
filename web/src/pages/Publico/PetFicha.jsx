@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { PawPrint, Syringe, MessageCircle, Phone, MapPin, AlertTriangle } from 'lucide-react';
 import { petService } from '../../services/petService';
-import { Spinner, Badge } from '../Panel/panelStyles';
+import { Spinner, Badge } from '../../components/Painel/panelStyles';
 
 const STATUS_TONE = { 'Disponível': 'green', 'Adotado': 'blue', 'Desaparecido': 'red' };
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X, Pencil, Power, Building2, AtSign, Phone, Nfc } from 'lucide-react';
 import devService from '../../../services/devService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const STATUS_TONE = { pendente: 'amber', aprovada: 'green', rejeitada: 'red' };
 const FILTROS = [

@@ -6,11 +6,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { styles } from './styles';
-import Navbar from '../../components/NavBar/navbar';
-import Logo from '../../components/Logo';
-import Campo from '../../components/Campo';
-import Confirmar from '../../components/Confirmar';
-import { Carregando, Erro, Vazio } from '../../components/Estado';
+import Navbar from '../../../components/NavBar';
+import Logo from '../../../components/Logo';
+import Campo from '../../../components/Campo';
+import Confirmar from '../../../components/Confirmar';
+import { Carregando, Erro, Vazio } from '../../../components/Estado';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import useCarregar from '../../../hooks/useCarregar';

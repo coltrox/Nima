@@ -17,12 +17,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { styles, colors } from './styles';
-import authService from '../../Auth/authService';
-import Questionario from '../../components/Questionario/Questionario';
-import Navbar from '../../components/NavBar/navbar';
-import Logo from '../../components/Logo';
-import Campo from '../../components/Campo';
-import { Carregando, Erro, Vazio, Aviso } from '../../components/Estado';
+import authService from '../../../services/authService';
+import Questionario from '../../../components/Questionario';
+import Navbar from '../../../components/NavBar';
+import Logo from '../../../components/Logo';
+import Campo from '../../../components/Campo';
+import { Carregando, Erro, Vazio, Aviso } from '../../../components/Estado';
 import useCarregar from '../../../hooks/useCarregar';
 import animalService, { primeiraFoto } from '../../../services/animalService';
 import solicitacaoService from '../../../services/solicitacaoService';

@@ -1,8 +1,31 @@
+# Dependências
 node_modules/
+
+# Configurações com chaves
 .env
 .env.*
 !.env.example
-.DS_Store
+*.jks
+*.key
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+
+# Arquivos gerados
+dist/
+dist-ssr/
+build/
+web-build/
+.expo/
+.metro-health-check*
+*.tsbuildinfo
+/app/android/
+/app/ios/
 *.log
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
 .vscode/
 .idea/

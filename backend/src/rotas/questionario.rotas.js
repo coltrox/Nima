@@ -1,5 +1,5 @@
 import express from 'express';
-import { salvarQuestionario, obterRelatorio } from '../controladores/questionarioController.js';
+import { salvarQuestionario, obterRelatorio } from '../controladores/QuestionarioController.js';
 import { verificarToken as authMiddleware } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();

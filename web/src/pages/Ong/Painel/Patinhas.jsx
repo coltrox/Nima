@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Nfc, Link2, Unlink, Copy, Check, UserPlus, UserX } from 'lucide-react';
 import { tagsService } from '../../../services/tagsService';
 import { animalService } from '../../../services/animalService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const DOMINIO = 'adotenima.com.br';
 

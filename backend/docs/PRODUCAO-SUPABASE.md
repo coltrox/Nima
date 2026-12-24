@@ -16,7 +16,7 @@ conta Supabase). O resto é copiar/colar.
 
 ## 2. Aplicar o schema (colar e rodar)
 1. No projeto novo: **SQL Editor → New query**.
-2. Abra `nima-backend/sql/schema_completo.sql`, **copie tudo**, cole no editor.
+2. Abra `backend/sql/schema_completo.sql`, **copie tudo**, cole no editor.
 3. **Run**. Recria as 16 tabelas + índices + constraints (as 21 migrations juntas).
    - Se algum comando reclamar, me manda o erro — ajusto na hora.
 
@@ -31,7 +31,7 @@ No projeto novo: **Settings → API**. Copie:
 - **service_role key** (secreta!) → vira `SUPABASE_SECRET_KEY`
 
 ## 5. Apontar o backend pro projeto novo
-**Local** (`nima-backend/.env`): troque
+**Local** (`backend/.env`): troque
 ```
 SUPABASE_URL=<Project URL novo>
 SUPABASE_SECRET_KEY=<service_role key novo>
@@ -45,7 +45,7 @@ o Render redeploya sozinho.
 ## 6. (Opcional) Popular com dados de demonstração
 Se quiser pets/ONGs/vaquinhas de exemplo pra apresentação (mesma leva de antes):
 ```
-npm run seed
+npm run seed   # antes, defina SEED_SENHA no .env
 ```
 Isso cria as ONGs demo, os 14 pets, vaquinhas e eventos **no projeto novo**
 (cria também as contas de auth). Se quiser produção **100% limpa**, pule este passo
@@ -67,4 +67,4 @@ e cadastre tudo pelo app/painel.
 
 ## Débitos relacionados
 - Rotar a senha antiga do Postgres do projeto de testes (foi usada em migrations).
-- O n8n **não** usa mais o Postgres do Supabase (usa SQLite no disco) — ver `nima-n8n/render.yaml`.
+- O n8n **não** usa mais o Postgres do Supabase (usa SQLite no disco) — ver `n8n/render.yaml`.

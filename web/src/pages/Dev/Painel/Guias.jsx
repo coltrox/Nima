@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, Eye, EyeOff, BookOpen } from 'lucide-react';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 import devService from '../../../services/devService';
 
 // Guias de cuidado — conteúdo da tela Guia do app.

@@ -5,8 +5,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import Campo from '../../components/Campo';
-import { Carregando, Erro } from '../../components/Estado';
+import Campo from '../../../components/Campo';
+import { Carregando, Erro } from '../../../components/Estado';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import useCarregar from '../../../hooks/useCarregar';

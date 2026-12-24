@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { History } from 'lucide-react';
 import { atividadeService } from '../../../services/atividadeService';
 import { equipeService } from '../../../services/equipeService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', {
   day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit',

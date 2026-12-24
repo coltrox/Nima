@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Power, Search, Users as UsersIcon, ChevronRight, ChevronDown, Building2, Code2, Crown } from 'lucide-react';
 import devService from '../../../services/devService';
 import { useAuth } from '../../../contexts/AuthContext';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 // Linha de pessoa reaproveitada nas três seções. Só nome, e-mail e status —
 // documento (CPF/CNPJ) não aparece aqui e nem vem mais da API.

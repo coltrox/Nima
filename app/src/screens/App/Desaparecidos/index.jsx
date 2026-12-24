@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Image, SafeAreaView, StatusBar, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Navbar from '../../components/NavBar/navbar';
-import { Carregando, Erro, Vazio } from '../../components/Estado';
+import Navbar from '../../../components/NavBar';
+import { Carregando, Erro, Vazio } from '../../../components/Estado';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import useCarregar from '../../../hooks/useCarregar';

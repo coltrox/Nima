@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, PiggyBank, Copy, Check, Power } from 'lucide-react';
 import { vaquinhaService } from '../../../services/vaquinhaService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const formVazio = { titulo: '', descricao: '', meta: '', pix_copia_cola: '', pix_chave: '' };
 

@@ -18,14 +18,14 @@ import {
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { navigationRef } from './src/services/navegacao';
 import { restaurarDemo } from './src/demo/modoDemo';
-import SeloDemo from './src/screens/components/SeloDemo';
+import SeloDemo from './src/components/SeloDemo';
 
 // --- Autenticação ---
-import Login from './src/screens/Auth/Login/index';
-import Register from './src/screens/Auth/Register/index';
-import ForgotPassword from './src/screens/Auth/ForgotPassword/index';
-import VerifyCode from './src/screens/Auth/VerifyCode/index';
-import ResetPassword from './src/screens/Auth/ResetPassword/index';
+import Login from './src/screens/Auth/Login';
+import Register from './src/screens/Auth/Register';
+import ForgotPassword from './src/screens/Auth/ForgotPassword';
+import VerifyCode from './src/screens/Auth/VerifyCode';
+import ResetPassword from './src/screens/Auth/ResetPassword';
 
 // --- App do tutor ---
 //
@@ -34,22 +34,22 @@ import ResetPassword from './src/screens/Auth/ResetPassword/index';
 // (acervo, homologação, candidaturas, equipe, log) vive só no painel web, e o
 // Login recusa esses cargos com a explicação. Por isso não existem mais rotas
 // de AdminDashboard/OngDashboard.
-import Home from './src/screens/App/Home/index';
-import Match from './src/screens/App/Match/index';
-import MyPet from './src/screens/App/MyPet/index';
-import SmartTag from './src/screens/App/SmartTag/index';
-import Donation from './src/screens/App/Donation/index';
-import Guide from './src/screens/App/Guide/index';
-import Profile from './src/screens/App/Profile/index';
-import PetDetails from './src/screens/App/PetDetails/index';
-import Settings from './src/screens/App/Settings/index';
-import Solicitacoes from './src/screens/App/Solicitacoes/index';
-import Vagas from './src/screens/App/Vagas/index';
-import Ongs from './src/screens/App/Ongs/index';
-import Desaparecidos from './src/screens/App/Desaparecidos/index';
-import Patinha from './src/screens/App/Patinha/index';
-import Avistamento from './src/screens/App/Avistamento/index';
-import MeusAvistamentos from './src/screens/App/MeusAvistamentos/index';
+import Home from './src/screens/App/Home';
+import Match from './src/screens/App/Match';
+import MyPet from './src/screens/App/MyPet';
+import SmartTag from './src/screens/App/SmartTag';
+import Donation from './src/screens/App/Donation';
+import Guide from './src/screens/App/Guide';
+import Profile from './src/screens/App/Profile';
+import PetDetails from './src/screens/App/PetDetails';
+import Settings from './src/screens/App/Settings';
+import Solicitacoes from './src/screens/App/Solicitacoes';
+import Vagas from './src/screens/App/Vagas';
+import Ongs from './src/screens/App/Ongs';
+import Desaparecidos from './src/screens/App/Desaparecidos';
+import Patinha from './src/screens/App/Patinha';
+import Avistamento from './src/screens/App/Avistamento';
+import MeusAvistamentos from './src/screens/App/MeusAvistamentos';
 
 const Stack = createNativeStackNavigator();
 

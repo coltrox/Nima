@@ -4,7 +4,7 @@ import {
   StatusBar, ActivityIndicator, Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Logo from '../../components/Logo';
+import Logo from '../../../components/Logo';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import tagService from '../../../services/tagService';

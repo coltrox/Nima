@@ -17,8 +17,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { BRAND } from '../../../theme';
 import t from '../../../theme/telaStyles';
-import { Carregando, Vazio } from '../../components/Estado';
-import PrecisaoGps from '../../components/PrecisaoGps';
+import { Carregando, Vazio } from '../../../components/Estado';
+import PrecisaoGps from '../../../components/PrecisaoGps';
 import avistamentos from '../../../services/avistamentos';
 
 // Histórico local de avistamentos (RF01). Lê só o AsyncStorage: funciona offline.

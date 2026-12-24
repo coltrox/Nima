@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import styles from './styles';
-import authService from '../authService';
+import authService from '../../../services/authService';
 import { BRAND } from '../../../theme';
 
 export default function ForgotPassword() {

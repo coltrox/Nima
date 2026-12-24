@@ -21,7 +21,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { BRAND } from '../../../theme';
 import t from '../../../theme/telaStyles';
-import PrecisaoGps from '../../components/PrecisaoGps';
+import PrecisaoGps from '../../../components/PrecisaoGps';
 import avistamentos from '../../../services/avistamentos';
 
 // Reportar avistamento de um animal do Mural de Desaparecidos.

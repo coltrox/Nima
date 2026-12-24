@@ -2,7 +2,7 @@
 -- NIMA — SCHEMA COMPLETO (migrations 001..021 concatenadas)
 -- Cole TUDO no SQL Editor do projeto Supabase NOVO e clique Run.
 -- Gera a estrutura inteira. Dados demo (pets/ONGs) NAO entram aqui —
--- sao criados pelo app ou pelo seed.js, se voce quiser.
+-- sao criados pelo app ou por scripts/seed.js, se voce quiser.
 -- ============================================================
 
 -- ------------------------------------------------------------

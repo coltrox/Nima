@@ -3,7 +3,7 @@ import {
   Plus, CalendarDays, MapPin, Mail, Phone, Trash2, Check, X, RotateCcw, UserCheck, Undo2, PawPrint,
 } from 'lucide-react';
 import { eventoService } from '../../../services/eventoService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 // Eventos da ONG (migração 018).
 //

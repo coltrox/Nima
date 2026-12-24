@@ -5,10 +5,10 @@ import {
 import { Ionicons, Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { styles } from './styles';
-import Navbar from '../../components/NavBar/navbar';
-import Anel from '../../components/Anel';
-import Confirmar from '../../components/Confirmar';
-import { Carregando } from '../../components/Estado';
+import Navbar from '../../../components/NavBar';
+import Anel from '../../../components/Anel';
+import Confirmar from '../../../components/Confirmar';
+import { Carregando } from '../../../components/Estado';
 import { BRAND } from '../../../theme';
 import t, { PAD } from '../../../theme/telaStyles';
 import useCarregar from '../../../hooks/useCarregar';

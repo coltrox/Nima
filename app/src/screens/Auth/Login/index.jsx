@@ -25,9 +25,9 @@ import {
   Nunito_800ExtraBold 
 } from '@expo-google-fonts/nunito';
 import styles from './styles';
-import authService from '../authService';
+import authService from '../../../services/authService';
 import { ehServidorInacessivel, CREDENCIAIS_DEMO } from '../../../demo/modoDemo';
-import Campo from '../../components/Campo';
+import Campo from '../../../components/Campo';
 import { BRAND } from '../../../theme';
 
 // Cargos que só existem no painel web. O backend autentica os três, mas o app

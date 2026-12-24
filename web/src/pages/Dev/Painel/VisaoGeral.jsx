@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import devService from '../../../services/devService';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 export default function VisaoGeral() {
   const [dados, setDados] = useState(null);

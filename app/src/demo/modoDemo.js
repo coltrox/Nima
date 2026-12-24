@@ -27,10 +27,9 @@ import snapshot from './snapshotDemo.json';
 
 const CHAVE_DEMO = '@nima_modo_demo';
 
-/** Conta de tutor da demonstração (existe de verdade no banco de produção). */
+/** Conta de tutor mostrada na demonstração. Não tem senha: aqui nada passa pelo servidor. */
 export const CREDENCIAIS_DEMO = {
   email: snapshot?.tutorDemo?.email || 'tutor-demo@nima.app',
-  senha: 'Nima123*',
   nome: snapshot?.tutorDemo?.nome || 'Ana Demonstração'
 };
 

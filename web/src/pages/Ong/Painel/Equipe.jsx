@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Power, Users, Crown, KeyRound } from 'lucide-react';
 import { equipeService } from '../../../services/equipeService';
 import { useAuth } from '../../../contexts/AuthContext';
-import * as S from '../../Panel/panelStyles';
+import * as S from '../../../components/Painel/panelStyles';
 
 const vazio = { nome: '', email: '', senha: '', telefone: '', permissoes: {} };
 
